@@ -1,16 +1,14 @@
 import type { NodeTypes } from "@xyflow/react";
 
-import { ImageWithLookupNode } from "./ImageWithLookupNode";
-import { TextWithKeywordsNode } from "./TextWithKeywordsNode";
+import { ImageScrapNode } from "./ImageScrapNode";
+import { TextScrapNode } from "./TextScrapNode";
 import { LoadingNode } from "./LoadingNode";
 
-import { TextWithKeywordsNodeData } from "./types"; //TextNodeData, SynthesizerNodeData
-
+import { TextWithKeywordsNodeData } from "./types";
 
 export const defaultTextWithKeywordsNodeData: TextWithKeywordsNodeData = {
   words: [
-    "your", "text", "here.", "click", "the", "pencil", "icon", "in", "the", "top", "right", "to", "edit.",
-    "Use", "Alt+Click", "to", "generate", "new", "nodes."
+    "your", "text", "here.", "click", "to", "edit.",
   ].map(value => ({ value })),
   intersections: [],
   similarTexts: [],
@@ -21,8 +19,8 @@ export const defaultTextWithKeywordsNodeData: TextWithKeywordsNodeData = {
 
 export const nodeTypes: NodeTypes = {
   default: LoadingNode,
-  image: ImageWithLookupNode,
-  text: TextWithKeywordsNode,
-  imagewithlookup: ImageWithLookupNode,
-  textwithkeywords: TextWithKeywordsNode,
+  image: ImageScrapNode,
+  text: TextScrapNode,
+  imagewithlookup: ImageScrapNode,
+  textwithkeywords: TextScrapNode,
 };

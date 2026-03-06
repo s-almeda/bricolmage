@@ -26,7 +26,7 @@ import "@xyflow/react/dist/style.css";
 import type { AppNode, LoadingNode, ImageWithLookupNodeData, TextWithKeywordsNodeData} from "../nodes/types";
 import {wordsToString } from '../utils/utilityFunctions';
 import { nodeTypes } from "../nodes";
-import useClipboard from "../hooks/useClipboard";
+import useClipboard from "../discarded_components/useClipboard";
 import { useDnD } from '../context/DnDContext';
 import { calcNearbyPosition } from '../utils/utilityFunctions';
 import { useNodeContext } from "../context/NodeContext";
