@@ -6,6 +6,7 @@ import {
   ReactFlow,
   Background,
   Controls,
+  Panel,
   //MiniMap,
   ReactFlowJsonObject,
   Node,
@@ -32,7 +33,6 @@ import { calcNearbyPosition } from '../utils/utilityFunctions';
 import { useNodeContext } from "../context/NodeContext";
 import { useAppContext } from '../context/AppContext';
 import { useCanvasContext } from '../context/CanvasContext';
-import Toolbar from "../Toolbar";
 // import { data } from "react-router-dom";
 //FYI: we now set the backend in App.tsx!
 
@@ -45,7 +45,6 @@ const Flow = () => {
 
   const [attemptedQuickLoad, setattemptedQuickLoad] = useState(false);
 
-  const [___, setSynthesisMode] = useState(false);
 
   const [ repeatedCreationOffset, setRepeatedCreationOffset] = useState(0);
 
@@ -631,10 +630,17 @@ return(
           <Background />
           {/*<MiniMap />*/}
           <Controls />
+          <Panel position="top-right">
+            <button
+              onClick={() => addTextWithKeywordsNode()}
+              className="text-white bg-stone-800 w-10 h-10 flex items-center justify-center border border-gray-500 rounded hover:bg-stone-600 active:bg-stone-700 transition duration-300 cursor-pointer text-xl"
+              title="Add text note"
+            >
+              T
+            </button>
+          </Panel>
         </ReactFlow>
-      </div>  
-
-      <Toolbar addTextWithKeywordsNode={() => addTextWithKeywordsNode()} addImageNode={addImageWithLookupNode} addSynthesizer={() => setSynthesisMode(true)} />
+      </div>
 
       {/* <div className="fixed bottom-0 left-0 bg-gray-900 text-white p-4 z-50 text-sm rounded-md shadow-md overflow-scroll max-h-64">
         <button

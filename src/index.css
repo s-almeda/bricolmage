@@ -95,9 +95,10 @@ html,
 body {
   font-family: var(--font-primary);
   scroll-behavior: smooth;
-  margin: 10px;
-  padding: 10px;
-  height: 100%; /* Ensure the body and html take full height */
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  width: 100%;
 }
 
 /* Global background color */
