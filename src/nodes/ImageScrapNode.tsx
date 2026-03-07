@@ -1,33 +1,40 @@
-import { Handle, NodeToolbar, Position } from "@xyflow/react";
+import { Handle, NodeToolbar, Position, useReactFlow } from "@xyflow/react";
 import type { NodeProps } from "@xyflow/react";
 import type { AppNode, ImageScrapData } from "./types";
 import { useEffect, useRef, useState } from "react";
 import { Combine, Copy, Pencil, Search, Sparkles } from "lucide-react";
+import { useNodeContext } from "../context/NodeContext";
 
 const DRAG_SENSITIVITY = 0.6;
 const MAX_DRAG_TILT = 8;
+const MERGEABLE_NODE_TYPES = new Set(["text", "image", "textwithkeywords", "imagewithlookup"]);
 
 function clamp(val: number, min: number, max: number) {
   return Math.max(min, Math.min(max, val));
 }
 
 const ToolbarBtn = ({
+  onClick,
+  disabled,
   title,
   children,
 }: {
+  onClick?: () => void;
+  disabled?: boolean;
   title: string;
   children: React.ReactNode;
 }) => (
   <button
+    onClick={onClick}
     title={title}
-    disabled
+    disabled={disabled}
     style={{
       background: "transparent",
       border: "none",
       padding: "5px 7px",
-      cursor: "default",
+      cursor: disabled ? "default" : "pointer",
       color: "#6b5040",
-      opacity: 0.35,
+      opacity: disabled ? 0.35 : 1,
       borderRadius: "5px",
       lineHeight: 1,
       display: "flex",
@@ -39,15 +46,45 @@ const ToolbarBtn = ({
 );
 
 export const ImageScrapNode = ({
+  id,
   data,
   selected,
   dragging,
   positionAbsoluteX,
 }: NodeProps<AppNode<ImageScrapData>>) => {
+  const { getNodes, getNode, getIntersectingNodes } = useReactFlow();
+  const { mergeNodes } = useNodeContext();
   const [isAskew, setIsAskew] = useState(true);
   const [dragTilt, setDragTilt] = useState(0);
   const askewAngle = useRef((Math.random() - 0.5) * 8);
   const prevX = useRef(positionAbsoluteX);
+
+  const getMergeNodeIds = (): string[] => {
+    const allNodes = getNodes();
+    const selectedMergeableNodeIds = allNodes
+      .filter(n => MERGEABLE_NODE_TYPES.has(String(n.type)) && n.selected)
+      .map(n => n.id);
+
+    const selectedCandidateIds = selectedMergeableNodeIds.filter(nodeId => nodeId !== id);
+
+    const currentNode = getNode(id);
+    const overlappingCandidateIds = currentNode
+      ? getIntersectingNodes(currentNode)
+          .filter(n => MERGEABLE_NODE_TYPES.has(String(n.type)) && n.id !== id)
+          .map(n => n.id)
+      : [];
+
+    const candidateIds = Array.from(new Set([...selectedCandidateIds, ...overlappingCandidateIds]));
+    return candidateIds.length > 0 ? [id, ...candidateIds] : [];
+  };
+
+  const mergeNodeIds = getMergeNodeIds();
+  const canMerge = mergeNodeIds.length >= 2;
+
+  const handleMerge = () => {
+    if (!canMerge) return;
+    mergeNodes(mergeNodeIds);
+  };
 
   useEffect(() => {
     if (selected) setIsAskew(false);
@@ -79,19 +116,21 @@ export const ImageScrapNode = ({
           padding: "3px 5px",
           boxShadow: "0 2px 8px rgba(0,0,0,0.15)",
         }}>
-          <ToolbarBtn title="Merge (coming soon)">
-            <Combine size={16} />
-          </ToolbarBtn>
-          <ToolbarBtn title="Duplicate (coming soon)">
+          {canMerge && (
+            <ToolbarBtn title={`Merge nodes (${mergeNodeIds.length})`} onClick={handleMerge}>
+              <Combine size={16} />
+            </ToolbarBtn>
+          )}
+          <ToolbarBtn title="Duplicate (coming soon)" disabled>
             <Copy size={16} />
           </ToolbarBtn>
-          <ToolbarBtn title="Edit (coming soon)">
+          <ToolbarBtn title="Edit (coming soon)" disabled>
             <Pencil size={16} />
           </ToolbarBtn>
-          <ToolbarBtn title="Inspect (coming soon)">
+          <ToolbarBtn title="Inspect (coming soon)" disabled>
             <Search size={16} />
           </ToolbarBtn>
-          <ToolbarBtn title="Generate (coming soon)">
+          <ToolbarBtn title="Generate (coming soon)" disabled>
             <Sparkles size={16} />
           </ToolbarBtn>
         </div>

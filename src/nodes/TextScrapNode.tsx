@@ -25,6 +25,8 @@ const DRAG_SENSITIVITY = 0.6;
 const MAX_DRAG_TILT = 8;
 const FALLBACK_COLOR = "#c47c35";
 
+const MERGEABLE_NODE_TYPES = new Set(["text", "image", "textwithkeywords", "imagewithlookup"]);
+
 function pick<T>(arr: T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
 }
@@ -322,7 +324,7 @@ export const TextScrapNode = ({
   const getMergeNodeIds = (): string[] => {
     const allNodes = getNodes();
     const selectedTextNodeIds = allNodes
-      .filter(n => n.type === "text" && n.selected)
+      .filter(n => MERGEABLE_NODE_TYPES.has(String(n.type)) && n.selected)
       .map(n => n.id);
 
     const selectedCandidateIds = selectedTextNodeIds.filter(nodeId => nodeId !== id);
@@ -330,7 +332,7 @@ export const TextScrapNode = ({
     const currentNode = getNode(id);
     const overlappingCandidateIds = currentNode
       ? getIntersectingNodes(currentNode)
-          .filter(n => n.type === "text" && n.id !== id)
+          .filter(n => MERGEABLE_NODE_TYPES.has(String(n.type)) && n.id !== id)
           .map(n => n.id)
       : [];
 

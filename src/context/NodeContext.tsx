@@ -11,7 +11,7 @@ import {
   applyEdgeChanges,
   addEdge
   } from '@xyflow/react';
-import { TextScrapData, Chunk, AppNode } from '../nodes/types';
+import { TextScrapData, ImageScrapData, Chunk, AppNode } from '../nodes/types';
 import { wordsToString } from '../utils/utilityFunctions';
 import { pickNodeColor } from '../nodes';
 import {useSearchParams} from "react-router-dom";
@@ -164,11 +164,33 @@ export const NodeProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (nodeIds.length < 2) return;
 
     setNodes((currentNodes) => {
-      const sourceNodes = currentNodes.filter(n => nodeIds.includes(n.id));
+      const sourceNodes = currentNodes.filter(n =>
+        nodeIds.includes(n.id) &&
+        (n.type === 'text' || n.type === 'image' || n.type === 'textwithkeywords' || n.type === 'imagewithlookup')
+      );
       if (sourceNodes.length < 2) return currentNodes;
 
       // Collapse each source node into exactly one chunk in the child.
       const collapsedChunks: Chunk[] = sourceNodes.map(node => {
+        if (node.type === 'image' || node.type === 'imagewithlookup') {
+          const d = node.data as ImageScrapData;
+          const promptText = (d.prompt ?? '').trim();
+          const fallbackText = (d.content ?? '').trim();
+          const imageText = promptText || fallbackText || '[image note]';
+
+          const imageLineage = d.parentNodeId && d.parentNodeId !== node.id
+            ? [d.parentNodeId]
+            : [];
+
+          return {
+            id: uuidv4(),
+            text: imageText,
+            originalText: imageText,
+            parentNodeId: node.id,
+            lineage: imageLineage,
+          };
+        }
+
         const d = node.data as TextScrapData;
         const color = d.nodeColor;
 
