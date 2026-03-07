@@ -319,11 +319,6 @@ export const TextScrapNode = ({
 
   // ── Derived toolbar state ─────────────────────────────────────────────────
 
-  // Full Chunk object for the globally-selected chunk, if it lives in this node
-  const activeChunk: Chunk | null = selectedChunkId
-    ? chunks.find(c => c.id === selectedChunkId) ?? null
-    : null;
-
   const getMergeNodeIds = (): string[] => {
     const allNodes = getNodes();
     const selectedTextNodeIds = allNodes
@@ -343,7 +338,7 @@ export const TextScrapNode = ({
     return candidateIds.length > 0 ? [id, ...candidateIds] : [];
   };
 
-  const mergeNodeIds = activeChunk ? [] : getMergeNodeIds();
+  const mergeNodeIds = getMergeNodeIds();
   const canMerge = mergeNodeIds.length >= 2;
 
   const handleMerge = () => {
@@ -352,65 +347,39 @@ export const TextScrapNode = ({
     setSelectedChunk(null);
   };
 
-  const toolbarColor = activeChunk
-    ? (activeChunk.sourceColor ?? data.nodeColor ?? FALLBACK_COLOR)
-    : "#6b5040"; // neutral warm brown for node-level toolbar
-
   // ── Render ────────────────────────────────────────────────────────────────
 
   return (
     <>
       <NodeToolbar isVisible={selected} position={Position.Top}>
-        {activeChunk ? (
-          /* Chunk-level toolbar */
-          <div style={{
-            display: "flex",
-            gap: "2px",
-            alignItems: "center",
-            background: "rgba(255,255,255,0.92)",
-            border: `1.5px solid ${toolbarColor}`,
-            borderRadius: "8px",
-            padding: "3px 5px",
-            boxShadow: "0 2px 8px rgba(0,0,0,0.15)",
-          }}>
-            <ToolbarBtn title="Extract chunk to new note" color={toolbarColor} onClick={() => handleDuplicateChunk(activeChunk)}>
-              <Copy size={16} />
+        <div style={{
+          display: "flex",
+          gap: "2px",
+          alignItems: "center",
+          background: "#f5f0ea",
+          border: "1.5px solid #c4a882",
+          borderRadius: "8px",
+          padding: "3px 5px",
+          boxShadow: "0 2px 8px rgba(0,0,0,0.15)",
+        }}>
+          {canMerge && (
+            <ToolbarBtn title={`Merge notes (${mergeNodeIds.length})`} onClick={handleMerge}>
+              <Combine size={16} />
             </ToolbarBtn>
-            <ToolbarBtn title="Edit chunk" color={toolbarColor} onClick={() => startEditChunk(activeChunk)}>
-              <Pencil size={16} />
-            </ToolbarBtn>
-          </div>
-        ) : (
-          /* Node-level toolbar */
-          <div style={{
-            display: "flex",
-            gap: "2px",
-            alignItems: "center",
-            background: "#f5f0ea",
-            border: "1.5px solid #c4a882",
-            borderRadius: "8px",
-            padding: "3px 5px",
-            boxShadow: "0 2px 8px rgba(0,0,0,0.15)",
-          }}>
-            {canMerge && (
-              <ToolbarBtn title={`Merge notes (${mergeNodeIds.length})`} onClick={handleMerge}>
-                <Combine size={16} />
-              </ToolbarBtn>
-            )}
-            <ToolbarBtn title="Duplicate note" onClick={handleDuplicateNode}>
-              <Copy size={16} />
-            </ToolbarBtn>
-            <ToolbarBtn title="Edit (coming soon)" disabled>
-              <Pencil size={16} />
-            </ToolbarBtn>
-            <ToolbarBtn title="Inspect (coming soon)" disabled>
-              <Search size={16} />
-            </ToolbarBtn>
-            <ToolbarBtn title="Generate (coming soon)" disabled>
-              <Sparkles size={16} />
-            </ToolbarBtn>
-          </div>
-        )}
+          )}
+          <ToolbarBtn title="Duplicate note" onClick={handleDuplicateNode}>
+            <Copy size={16} />
+          </ToolbarBtn>
+          <ToolbarBtn title="Edit (coming soon)" disabled>
+            <Pencil size={16} />
+          </ToolbarBtn>
+          <ToolbarBtn title="Inspect (coming soon)" disabled>
+            <Search size={16} />
+          </ToolbarBtn>
+          <ToolbarBtn title="Generate (coming soon)" disabled>
+            <Sparkles size={16} />
+          </ToolbarBtn>
+        </div>
       </NodeToolbar>
 
       <div

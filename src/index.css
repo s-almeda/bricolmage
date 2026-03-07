@@ -320,3 +320,50 @@ button:hover {
   transition: stroke 0.15s ease, stroke-width 0.15s ease;
 }
 
+
+/* ============================================================
+   IMAGE SCRAP NODES
+   ============================================================ */
+
+.image-scrap-paper {
+  background-color: #fdf8ee;
+  border-radius: 0px;
+  padding: 10px;
+  box-shadow:
+    1px 3px 3px rgba(0, 0, 0, 0.1),
+    1px 2px 2px rgba(0, 0, 0, 0.42);
+  transform-origin: top center;
+  transition: transform 0.1s ease-out, box-shadow 0.1s ease;
+  cursor: grab;
+  min-width: 120px;
+  max-width: 260px;
+}
+
+.image-scrap-paper.askew {
+  box-shadow:
+    3px 5px 5px rgba(0, 0, 0, 0.22),
+    0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+.image-scrap-paper.is-dragging {
+  box-shadow:
+    5px 5px 6px rgba(0, 0, 0, 0.22),
+    3 3px 4px rgba(0, 0, 0, 0.1);
+  transition: box-shadow 0.1s ease;
+  cursor: grabbing;
+}
+
+.image-scrap-content {
+  max-width: 240px;
+  max-height: 240px;
+  display: block;
+  user-select: none;
+  -webkit-user-drag: none;
+  pointer-events: none;
+}
+
+.image-scrap-placeholder {
+  color: #999;
+  font-size: 12px;
+}
+
