@@ -104,24 +104,48 @@ export const NodeProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     setNodes((currentNodes) => {
       const sourceNodes = currentNodes.filter(n => nodeIds.includes(n.id));
+      if (sourceNodes.length < 2) return currentNodes;
 
-      // Collect chunks from all source nodes; each chunk passed to the baby
-      // gets the source node appended to its lineage. originalText is preserved.
-      // Rule: lineage is append-only — [oldest ancestor → ... → immediate parent]
-      const allChunks: Chunk[] = sourceNodes.flatMap(node => {
+      // Collapse each source node into exactly one chunk in the child.
+      const collapsedChunks: Chunk[] = sourceNodes.map(node => {
         const d = node.data as TextScrapData;
-        const color = d.nodeColor; // carry source node's color into chunk
-        if (d.chunks && d.chunks.length > 0) {
-          return d.chunks.map(c => ({
-            ...c,
-            sourceColor: c.sourceColor ?? color, // preserve existing sourceColor if already set
-            lineage: c.parentNodeId === node.id ? c.lineage : [...c.lineage, c.parentNodeId],
-            parentNodeId: node.id,
-          }));
-        }
-        // Legacy compat: synthesize a chunk from content/words
-        const text = d.words ? wordsToString(d.words) : (d.content ?? '');
-        return [{ id: uuidv4(), text, originalText: text, parentNodeId: node.id, lineage: [], sourceColor: color }];
+        const color = d.nodeColor;
+
+        const nodeChunks: Chunk[] = d.chunks && d.chunks.length > 0
+          ? d.chunks
+          : (() => {
+              const text = d.words ? wordsToString(d.words) : (d.content ?? '');
+              return [{ id: `legacy-${node.id}`, text, originalText: text, parentNodeId: node.id, lineage: [], sourceColor: color }];
+            })();
+
+        const text = nodeChunks
+          .map(c => (c.text ?? '').trim())
+          .filter(Boolean)
+          .join(' ');
+
+        const originalText = nodeChunks
+          .map(c => (c.originalText ?? c.text ?? '').trim())
+          .filter(Boolean)
+          .join(' ');
+
+        const lineage = Array.from(
+          new Set(
+            nodeChunks.flatMap(c => [
+              ...(c.lineage ?? []),
+              c.parentNodeId,
+            ])
+          )
+        ).filter(ancestorId => ancestorId && ancestorId !== node.id);
+
+        return {
+          id: uuidv4(),
+          text,
+          originalText: originalText || text,
+          parentNodeId: node.id,
+          lineage,
+          sourceColor: color,
+          modified: nodeChunks.some(c => c.modified === true),
+        };
       });
 
       const babyColor = pickNodeColor();
@@ -136,8 +160,8 @@ export const NodeProvider: React.FC<{ children: React.ReactNode }> = ({ children
         position: { x: avgX, y: maxY + 220 },
         zIndex: 1000,
         data: {
-          chunks: allChunks,
-          content: allChunks.map(c => c.text).join(' '),
+          chunks: collapsedChunks,
+          content: collapsedChunks.map(c => c.text).join(' '),
           provenance: 'user',
           nodeColor: babyColor,
         },

@@ -297,6 +297,15 @@ button:hover {
   border-radius: 2px;
 }
 
+.chunk--edited {
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
+.chunk--edited:hover {
+  background-color: var(--color-accent);
+}
+
 /* Foreign chunks (from another source node) are hoverable.
    Background color is applied via inline style using the chunk's sourceColor.
    No permanent visual treatment — only the hovered chunk gets a background (via React state). */

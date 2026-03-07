@@ -176,12 +176,22 @@ export const TextScrapNode = ({
       nds.map(n => {
         if (n.id !== id) return n;
         const d = n.data as TextScrapData;
+        const existingChunk = d.chunks?.find(c => c.id === chunkId);
+
+        if (!existingChunk) return n;
+
+        const didChange = editText !== existingChunk.text;
+
+        if (!didChange) return n;
+
+        const nextModified = editText !== existingChunk.originalText;
+
         return {
           ...n,
           data: {
             ...d,
             chunks: d.chunks?.map(c =>
-              c.id === chunkId ? { ...c, text: editText, modified: true } : c
+              c.id === chunkId ? { ...c, text: editText, modified: nextModified } : c
             ),
           },
         };
@@ -361,6 +371,8 @@ export const TextScrapNode = ({
             const color = chunk.sourceColor ?? FALLBACK_COLOR;
             const isChunkSelected = selectedChunkId === chunk.id;
             const isEditing = editingChunkId === chunk.id;
+            const isEdited = chunk.modified === true;
+            const isParentHighlighted = isChunkSelected || (isForeign && hoveredChunkId === chunk.id);
             const isDimmedByChunkSelection = selectedChunkId !== null && !isChunkSelected;
             const isDimmed = (editingChunkId !== null && !isEditing) || isDimmedByChunkSelection;
 
@@ -410,14 +422,18 @@ export const TextScrapNode = ({
             return (
               <Fragment key={chunk.id}>
                 <span
-                  className={["chunk", isForeign ? "chunk--foreign" : ""].filter(Boolean).join(" ")}
+                  className={["chunk", isForeign ? "chunk--foreign" : "", isEdited ? "chunk--edited" : ""].filter(Boolean).join(" ")}
                   style={{
                     transition: "opacity 0.15s ease, color 0.15s ease",
                     opacity: isDimmed ? 0.35 : 1,
-                    ...(isChunkSelected
-                      ? { color: "#1f1f1f" }
-                      : isForeign && hoveredChunkId === chunk.id
-                      ? { backgroundColor: hexToRgba(color, 0.22), borderRadius: "2px", padding: "0 1px" }
+                    ...(isChunkSelected ? { color: "#1f1f1f" } : {}),
+                    ...(isParentHighlighted
+                      ? {
+                          outline: `1px solid ${hexToRgba(color, 0.6)}`,
+                          ...(isEdited
+                            ? { boxShadow: `inset 0 0 0 999px ${hexToRgba(color, 0.12)}` }
+                            : { backgroundColor: hexToRgba(color, 0.22) }),
+                        }
                       : {}),
                   }}
                   onMouseEnter={() => handleChunkEnter(chunk)}
