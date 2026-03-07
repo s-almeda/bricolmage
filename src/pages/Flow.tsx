@@ -139,16 +139,14 @@ const Flow = () => {
   const onNodeContextMenu = useCallback(
     (event: MouseEvent, node: Node) => {
       event.preventDefault();
-      if (node.data.type === "default"){ //don't generate the loading node
-        return
-      }
-      else if (node.data.content && node.data.content!= "loading ") {
-        generateNode(node.id, node.data.content as string, calcNearbyPosition(getNodesBounds([node])));
-      } 
-      else if (Array.isArray(node.data.words)) {
-        const content = wordsToString(node.data.words);
-        generateNode(node.id, content, calcNearbyPosition(getNodesBounds([node])));
-      }  
+      // Generation via right-click is temporarily disabled.
+      // if (node.data.type === "default") return;
+      // if (node.data.content && node.data.content != "loading ") {
+      //   generateNode(node.id, node.data.content as string, calcNearbyPosition(getNodesBounds([node])));
+      // } else if (Array.isArray(node.data.words)) {
+      //   const content = wordsToString(node.data.words);
+      //   generateNode(node.id, content, calcNearbyPosition(getNodesBounds([node])));
+      // }
       console.log("you right clicked this node:", node.data);
     
     },[]);
@@ -159,20 +157,18 @@ const Flow = () => {
   const handleNodeClick = useCallback(
   (event: MouseEvent, node: Node) => {
     //console.log(event.button)
-    
-    if (event.altKey) { 
-      if (node.data.type === "default"){ //don't generate the loading node
-        return
-      }
-      else if (node.data.content && node.data.content!= "loading ") {
-        generateNode(node.id, node.data.content as string, calcNearbyPosition(getNodesBounds([node])));
-      } 
-      else if (Array.isArray(node.data.words)) {
-        const content = wordsToString(node.data.words);
-        generateNode(node.id, content, calcNearbyPosition(getNodesBounds([node])));
-      }  
-      console.log("you option clicked this node:", node.data);
-    }
+
+    // Generation via Alt+Click is temporarily disabled.
+    // if (event.altKey) {
+    //   if (node.data.type === "default") return;
+    //   if (node.data.content && node.data.content != "loading ") {
+    //     generateNode(node.id, node.data.content as string, calcNearbyPosition(getNodesBounds([node])));
+    //   } else if (Array.isArray(node.data.words)) {
+    //     const content = wordsToString(node.data.words);
+    //     generateNode(node.id, content, calcNearbyPosition(getNodesBounds([node])));
+    //   }
+    //   console.log("you option clicked this node:", node.data);
+    // }
   },[]);
 
 useOnViewportChange({
@@ -477,6 +473,26 @@ useOnViewportChange({
     },
     []
   );
+
+  useEffect(() => {
+    const handleGenerateFromToolbar = (event: Event) => {
+      const customEvent = event as CustomEvent<{ nodeId?: string; prompt?: string }>;
+      const nodeId = customEvent.detail?.nodeId;
+      const prompt = customEvent.detail?.prompt?.trim();
+
+      if (!nodeId || !prompt) return;
+
+      const parentNode = getNode(nodeId);
+      if (!parentNode) return;
+
+      generateNode(nodeId, prompt, calcNearbyPosition(getNodesBounds([parentNode])));
+    };
+
+    window.addEventListener("bricolmage:generate-from-node", handleGenerateFromToolbar as EventListener);
+    return () => {
+      window.removeEventListener("bricolmage:generate-from-node", handleGenerateFromToolbar as EventListener);
+    };
+  }, [generateNode, getNode, getNodesBounds]);
 
   //const [showDebugInfo, setShowDebugInfo] = useState(false);
 

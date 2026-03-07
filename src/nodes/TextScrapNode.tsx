@@ -347,6 +347,26 @@ export const TextScrapNode = ({
     setSelectedChunk(null);
   };
 
+  const handleGenerateFromToolbar = () => {
+    const prompt = chunks
+      .map(chunk => (chunk.text ?? "").trim())
+      .filter(Boolean)
+      .join(" ")
+      .trim();
+
+    const fallbackPrompt = (data.content ?? "").trim();
+    const finalPrompt = prompt || fallbackPrompt;
+
+    if (!finalPrompt) return;
+
+    window.dispatchEvent(new CustomEvent("bricolmage:generate-from-node", {
+      detail: {
+        nodeId: id,
+        prompt: finalPrompt,
+      },
+    }));
+  };
+
   // ── Render ────────────────────────────────────────────────────────────────
 
   return (
@@ -376,7 +396,7 @@ export const TextScrapNode = ({
           <ToolbarBtn title="Inspect (coming soon)" disabled>
             <Search size={16} />
           </ToolbarBtn>
-          <ToolbarBtn title="Generate (coming soon)" disabled>
+          <ToolbarBtn title="Generate image from note" onClick={handleGenerateFromToolbar}>
             <Sparkles size={16} />
           </ToolbarBtn>
         </div>
