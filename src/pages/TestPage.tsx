@@ -2,11 +2,11 @@ import React, { useState } from 'react';
 import { ReactFlow, Node } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { RefreshCw, Plus, Trash2 } from 'lucide-react';
-import { nodeTypes, defaultTextWithKeywordsNodeData } from '../nodes';
-import type { Word, Keyword, TextWithKeywordsNodeData } from '../nodes/types';
+import { nodeTypes, defaultTextScrapData } from '../nodes';
+import type { Word, Keyword, TextScrapData } from '../nodes/types';
 
 // Test data generator
-const generateTestData = (): TextWithKeywordsNodeData => {
+const generateTestData = (): TextScrapData => {
   const testPhrases = [
     "the dog is eating a sandwich by paul cezanne",
     "the cat is playing with a ball by vincent van gogh",
@@ -70,7 +70,7 @@ const mockKeywords: Keyword[] = [
   
   // Start with default data and override with test data
   return {
-    ...defaultTextWithKeywordsNodeData,
+    ...defaultTextScrapData,
     content: randomPhrase,
     words: words,
     similarTexts: mockKeywords,
@@ -81,7 +81,7 @@ const mockKeywords: Keyword[] = [
 };
 
 const TestPage: React.FC = () => {
-  const [nodes, setNodes] = useState<Node<TextWithKeywordsNodeData>[]>([
+  const [nodes, setNodes] = useState<Node<TextScrapData>[]>([
     {
       id: '1',
       type: 'textwithkeywords', // Use the correct type name from nodeTypes
@@ -113,7 +113,7 @@ const TestPage: React.FC = () => {
 
   // Add new node
   const handleAddNode = () => {
-    const newNode: Node<TextWithKeywordsNodeData> = {
+    const newNode: Node<TextScrapData> = {
       id: `${nodes.length + 1}`,
       type: 'textwithkeywords', // Use the correct type name
       position: { 
@@ -151,7 +151,7 @@ const TestPage: React.FC = () => {
       id: '1',
       type: 'textwithkeywords',
       position: { x: 250, y: 100 },
-      data: { ...defaultTextWithKeywordsNodeData },
+      data: { ...defaultTextScrapData },
     }]);
   };
   // Add mock intersections to test merge functionality

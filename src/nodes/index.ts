@@ -4,18 +4,24 @@ import { ImageScrapNode } from "./ImageScrapNode";
 import { TextScrapNode } from "./TextScrapNode";
 import { LoadingNode } from "./LoadingNode";
 
-import { TextWithKeywordsNodeData } from "./types";
+import type { TextScrapData } from "./types";
 
-export const defaultTextWithKeywordsNodeData: TextWithKeywordsNodeData = {
-  words: [
-    "your", "text", "here.", "click", "to", "edit.",
-  ].map(value => ({ value })),
-  intersections: [],
-  similarTexts: [],
+// Placeholder ID for the default node's single chunk — real nodes get a uuidv4
+const DEFAULT_NODE_ID = "default-text-node";
+
+export const defaultTextScrapData: TextScrapData = {
+  chunks: [{
+    id: "default-chunk",
+    text: "your text here. click to edit.",
+    originalText: "your text here. click to edit.",
+    parentNodeId: DEFAULT_NODE_ID,
+    lineage: [],
+  }],
   provenance: "user",
-  hasNoKeywords: true,
-  hasNoSimilarTexts: true
 };
+
+/** @deprecated use defaultTextScrapData */
+export const defaultTextWithKeywordsNodeData = defaultTextScrapData;
 
 export const nodeTypes: NodeTypes = {
   default: LoadingNode,

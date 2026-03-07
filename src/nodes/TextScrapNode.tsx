@@ -37,14 +37,11 @@ export const TextScrapNode = ({
 }: NodeProps<AppNode<TextScrapData>>) => {
   const { setEdges } = useReactFlow();
 
-  // Derive chunks with backward compat for old words/content format
+  // Derive chunks; fall back to legacy words/content for old saved canvases
+  const legacyText = data.words ? wordsToString(data.words) : (data.content ?? "");
   const chunks: Chunk[] = data.chunks && data.chunks.length > 0
     ? data.chunks
-    : [{
-        id: `legacy-${id}`,
-        text: data.words ? wordsToString(data.words) : (data.content ?? ""),
-        parentNodeId: id,
-      }];
+    : [{ id: `legacy-${id}`, text: legacyText, originalText: legacyText, parentNodeId: id, lineage: [] }];
 
   // All randomness fixed on first render
   const isLined = useRef(Math.random() > 0.5);

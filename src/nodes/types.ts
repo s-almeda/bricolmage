@@ -14,8 +14,11 @@ export type ScrapNodeData = {
  */
 export type Chunk = {
   id: string;
-  text: string;
-  parentNodeId: string; // the node this chunk originated from
+  text: string;           // current text (may be user-edited)
+  originalText: string;   // snapshot at creation — never mutated
+  parentNodeId: string;   // immediate source node (for edge highlighting)
+  lineage: string[];      // full ancestor chain [oldest → ... → parentNodeId], append-only
+  modified?: boolean;     // true if text diverged from originalText
 };
 
 /** Text scrap node data */

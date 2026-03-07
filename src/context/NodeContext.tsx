@@ -11,7 +11,7 @@ import {
   applyEdgeChanges,
   addEdge
   } from '@xyflow/react';
-import { TextWithKeywordsNodeData, Chunk, AppNode } from '../nodes/types';
+import { TextScrapData, Chunk, AppNode } from '../nodes/types';
 import { wordsToString } from '../utils/utilityFunctions';
 import {useSearchParams} from "react-router-dom";
 import { useAppContext } from './AppContext';
@@ -98,19 +98,30 @@ export const NodeProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setNodes((currentNodes) => {
       const sourceNodes = currentNodes.filter(n => nodeIds.includes(n.id));
 
-      // Collect chunks from all source nodes, with backward compat for words/content
+      // Collect chunks from all source nodes; each chunk passed to the baby
+      // gets the source node appended to its lineage. originalText is preserved.
+      // Rule: lineage is append-only — [oldest ancestor → ... → immediate parent]
       const allChunks: Chunk[] = sourceNodes.flatMap(node => {
-        const d = node.data as TextWithKeywordsNodeData;
-        if (d.chunks && d.chunks.length > 0) return d.chunks;
+        const d = node.data as TextScrapData;
+        if (d.chunks && d.chunks.length > 0) {
+          return d.chunks.map(c => ({
+            ...c,
+            // If chunk already has lineage (e.g. from a prior merge), extend it;
+            // otherwise this is the first hop so lineage starts with the source node.
+            lineage: c.parentNodeId === node.id ? c.lineage : [...c.lineage, c.parentNodeId],
+            parentNodeId: node.id,
+          }));
+        }
+        // Legacy compat: synthesize a chunk from content/words
         const text = d.words ? wordsToString(d.words) : (d.content ?? '');
-        return [{ id: uuidv4(), text, parentNodeId: node.id }];
+        return [{ id: uuidv4(), text, originalText: text, parentNodeId: node.id, lineage: [] }];
       });
 
       const avgX = sourceNodes.reduce((a, n) => a + n.position.x, 0) / sourceNodes.length;
       const maxY = Math.max(...sourceNodes.map(n => n.position.y));
 
       const babyId = `text-${uuidv4()}`;
-      const babyNode: Node<TextWithKeywordsNodeData> = {
+      const babyNode: Node<TextScrapData> = {
         id: babyId,
         type: 'text',
         position: { x: avgX, y: maxY + 220 },
@@ -119,7 +130,6 @@ export const NodeProvider: React.FC<{ children: React.ReactNode }> = ({ children
           chunks: allChunks,
           content: allChunks.map(c => c.text).join(' '),
           provenance: 'user',
-          intersections: [],
         },
       };
 

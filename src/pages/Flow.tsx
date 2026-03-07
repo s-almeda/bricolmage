@@ -17,13 +17,13 @@ import {
 
 } from "@xyflow/react";
 import {useSearchParams} from "react-router-dom";
-import { defaultTextWithKeywordsNodeData } from "../nodes";
+import { defaultTextScrapData } from "../nodes";
 import { v4 as uuidv4 } from "uuid";
 
 
 
 import "@xyflow/react/dist/style.css";
-import type { AppNode, LoadingNode, ImageWithLookupNodeData, TextWithKeywordsNodeData} from "../nodes/types";
+import type { AppNode, LoadingNode, ImageWithLookupNodeData, TextScrapData } from "../nodes/types";
 import {wordsToString } from '../utils/utilityFunctions';
 import { nodeTypes } from "../nodes";
 import useClipboard from "../discarded_components/useClipboard";
@@ -206,7 +206,7 @@ useOnViewportChange({
   
   //*** -- Node Adders  (functions that add nodes to the canvas) -- ***/
 
-  const addTextWithKeywordsNode = (
+  const addTextScrapNode = (
     content: string = "your text here. click the pencil icon in the top right to edit. Use Alt+Click to generate new nodes.",
     provenance: "user" | "history" | "ai" = "user",
     position?: { x: number; y: number },
@@ -240,16 +240,15 @@ useOnViewportChange({
 
     const nodeId = `text-${uuidv4()}`;
 
-    const data: TextWithKeywordsNodeData = isDefaultNode
-      ? defaultTextWithKeywordsNodeData
+    const data: TextScrapData = isDefaultNode
+      ? defaultTextScrapData
       : {
-          chunks: [{ id: uuidv4(), text: content, parentNodeId: nodeId }],
+          chunks: [{ id: uuidv4(), text: content, originalText: content, parentNodeId: nodeId, lineage: [] }],
           content,
           provenance,
-          intersections: [],
         };
 
-    const newTextWithKeywordsNode: AppNode = {
+    const newNode: AppNode = {
       id: nodeId,
       type: "text",
       zIndex: 1000,
@@ -257,12 +256,10 @@ useOnViewportChange({
       data: data,
     };
 
-    console.log("put the new text node at: ", finalPosition);
-
     setNodes((prevNodes) => {
-      const updatedNodes = [...prevNodes, newTextWithKeywordsNode];
+      const updatedNodes = [...prevNodes, newNode];
       if (parentNodeId) {
-        drawEdge(parentNodeId, newTextWithKeywordsNode.id, updatedNodes);
+        drawEdge(parentNodeId, newNode.id, updatedNodes);
       }
       return updatedNodes;
     });
@@ -365,7 +362,7 @@ useOnViewportChange({
       } else if ("content" in draggableData) {
        const provenance = "provenance" in draggableData ? draggableData["provenance"] as "user" | "history" | "ai" : "user";
        const parentNodeId = "parentNodeId" in draggableData ? draggableData["parentNodeId"] as string : undefined; 
-       addTextWithKeywordsNode(draggableData["content"] as string, provenance, position, parentNodeId);
+       addTextScrapNode(draggableData["content"] as string, provenance, position, parentNodeId);
       }
     
       saveCanvas(canvasToObject(), canvasID, canvasName);
@@ -439,7 +436,7 @@ useOnViewportChange({
 
           if (response.status === 200) {
             const updatedPosition = getNode(loadingNodeId)?.position;
-            addTextWithKeywordsNode(response.data.text, "ai", updatedPosition, parentNodeId);
+            addTextScrapNode(response.data.text, "ai", updatedPosition, parentNodeId);
             deleteNodeById(loadingNodeId);
           } // response error
           else {
@@ -520,7 +517,7 @@ useOnViewportChange({
               // fallback: create a single default node
               setNodes([]);
               setEdges([]);
-              addTextWithKeywordsNode("your text here. click the pencil icon in the top right to edit. Right-Click, or use Alt+Click to generate new nodes.", "user", { x: 0, y: 0 });
+              addTextScrapNode("your text here. click the pencil icon in the top right to edit. Right-Click, or use Alt+Click to generate new nodes.", "user", { x: 0, y: 0 });
               setViewport({ x: 0, y: 0, zoom: 1 });
               quickSaveToBrowser(canvasToObject(), "browser", "browserCanvas");
             });
@@ -578,7 +575,7 @@ useOnViewportChange({
 
     fetchData();
 
-  }, [userID, loginStatus, attemptedQuickLoad, canvasParam, backend, checkCanvasParam, pullCanvas, setCanvasId, setNodes, setViewport, setCanvasName, setLastSaved, quickSaveToBrowser, canvasToObject, addTextWithKeywordsNode, createNewCanvas, pullCanvasFromBrowser]);
+  }, [userID, loginStatus, attemptedQuickLoad, canvasParam, backend, checkCanvasParam, pullCanvas, setCanvasId, setNodes, setViewport, setCanvasName, setLastSaved, quickSaveToBrowser, canvasToObject, addTextScrapNode, createNewCanvas, pullCanvasFromBrowser]);
 
 useEffect(() => {
   const interval = setInterval(() => {
@@ -636,7 +633,7 @@ return(
                 ) : null;
               })()}
               <button
-                onClick={() => addTextWithKeywordsNode()}
+                onClick={() => addTextScrapNode()}
                 className="text-white bg-stone-800 w-10 h-10 flex items-center justify-center border border-gray-500 rounded hover:bg-stone-600 active:bg-stone-700 transition duration-300 cursor-pointer text-xl"
                 title="Add text note"
               >
