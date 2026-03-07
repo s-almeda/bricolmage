@@ -243,7 +243,7 @@ button:hover {
     1px 2px 2px rgba(0, 0, 0, 0.42);
   /* transform is set entirely via inline style in React */
   transform-origin: top center;
-  transition: transform 0.4s ease-out, box-shadow 0.3s ease;
+  transition: transform 0.1s ease-out, box-shadow 0.1s ease;
   cursor: default;
   min-width: 120px;
   max-width: 240px;
@@ -269,7 +269,10 @@ button:hover {
 /* While dragging: kill transition so tilt tracks the cursor instantly.
    Spring-back happens when dragging stops and transition re-enables. */
 .scrap-paper.is-dragging {
-  transition: box-shadow 0.3s ease;
+  box-shadow:
+    5px 5px 6px rgba(0, 0, 0, 0.22),
+    3 3px 4px rgba(0, 0, 0, 0.1);
+  transition: box-shadow 0.1s ease;
 }
 
 .scrap-text {
@@ -278,5 +281,38 @@ button:hover {
   white-space: pre-wrap;
   color: #3a3028;
   line-height: 1.5;
+}
+
+/* Hide ReactFlow handles — edges still connect, dots disappear */
+.scrap-handle {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+/* Chunks: foreign chunks (from another node) get a warm highlight on hover */
+.chunk {
+  display: inline;
+  border-radius: 2px;
+  transition: background-color 0.15s ease;
+}
+
+.chunk--foreign {
+  cursor: default;
+  padding: 1px 2px;
+  margin: 0 -2px;
+}
+
+.chunk--foreign:hover {
+  background-color: rgba(210, 140, 60, 0.25);
+  border-radius: 2px;
+}
+
+/* Edge highlight — triggered by hovering a foreign chunk */
+.edge-highlighted .react-flow__edge-path {
+  stroke: #c47c35;
+  stroke-width: 2.5;
+  transition: stroke 0.15s ease, stroke-width 0.15s ease;
 }
 

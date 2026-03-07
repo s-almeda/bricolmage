@@ -1,6 +1,6 @@
-import { Handle, Position } from "@xyflow/react";
+import { Handle, Position, useReactFlow } from "@xyflow/react";
 import type { NodeProps } from "@xyflow/react";
-import type { TextWithKeywordsNode } from "./types";
+import type { AppNode, TextScrapData, Chunk } from "./types";
 import { wordsToString } from "../utils/utilityFunctions";
 import { useState, useEffect, useRef } from "react";
 
@@ -17,8 +17,8 @@ const UNLINED_TEXTURES = [
   "/textures/rough-beige-paper.jpg",
 ];
 
-const DRAG_SENSITIVITY = 0.6; // px of movement -> degrees of tilt
-const MAX_DRAG_TILT = 8;      // cap tilt at ±8°
+const DRAG_SENSITIVITY = 0.6;
+const MAX_DRAG_TILT = 8;
 
 function pick<T>(arr: T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
@@ -28,47 +28,67 @@ function clamp(val: number, min: number, max: number) {
   return Math.max(min, Math.min(max, val));
 }
 
-// Stub — will be redesigned as a scrap paper text node with chunk provenance
 export const TextScrapNode = ({
+  id,
   data,
   selected,
   dragging,
   positionAbsoluteX,
-}: NodeProps<TextWithKeywordsNode>) => {
-  const text = data.words ? wordsToString(data.words) : (data.content ?? "");
+}: NodeProps<AppNode<TextScrapData>>) => {
+  const { setEdges } = useReactFlow();
+
+  // Derive chunks with backward compat for old words/content format
+  const chunks: Chunk[] = data.chunks && data.chunks.length > 0
+    ? data.chunks
+    : [{
+        id: `legacy-${id}`,
+        text: data.words ? wordsToString(data.words) : (data.content ?? ""),
+        parentNodeId: id,
+      }];
 
   // All randomness fixed on first render
   const isLined = useRef(Math.random() > 0.5);
   const texture = useRef(pick(isLined.current ? LINED_TEXTURES : UNLINED_TEXTURES));
   const bgPos = useRef(`${Math.floor(Math.random() * 100)}% ${Math.floor(Math.random() * 100)}%`);
-  const askewAngle = useRef((Math.random() - 0.5) * 8); // -4 to +4 deg
+  const askewAngle = useRef((Math.random() - 0.5) * 8);
 
   const [isAskew, setIsAskew] = useState(true);
   const [dragTilt, setDragTilt] = useState(0);
   const prevX = useRef(positionAbsoluteX);
 
-  // Straighten on select
   useEffect(() => {
     if (selected) setIsAskew(false);
   }, [selected]);
 
-  // Compute drag tilt from horizontal velocity
   useEffect(() => {
     if (dragging) {
       const dx = positionAbsoluteX - prevX.current;
       setDragTilt(clamp(dx * DRAG_SENSITIVITY, -MAX_DRAG_TILT, MAX_DRAG_TILT));
       prevX.current = positionAbsoluteX;
     } else {
-      // Defer reset by one frame so the is-dragging class (which disables transition)
-      // is removed first, letting the transition re-enable before the value changes.
-      // This gives the ease-out spring-back instead of a hard snap.
-      const id = requestAnimationFrame(() => setDragTilt(0));
-      return () => cancelAnimationFrame(id);
+      const rafId = requestAnimationFrame(() => setDragTilt(0));
+      return () => cancelAnimationFrame(rafId);
     }
   }, [positionAbsoluteX, dragging]);
 
-  // Total rotation: static askew angle + live drag tilt
   const totalRotation = (isAskew ? askewAngle.current : 0) + dragTilt;
+
+  const handleChunkEnter = (chunk: Chunk) => {
+    if (chunk.parentNodeId === id) return; // this node is the origin — no edge to trace
+    setEdges(eds =>
+      eds.map(e =>
+        e.source === chunk.parentNodeId && e.target === id
+          ? { ...e, className: "edge-highlighted" }
+          : e
+      )
+    );
+  };
+
+  const handleChunkLeave = () => {
+    setEdges(eds =>
+      eds.map(e => e.className === "edge-highlighted" ? { ...e, className: "" } : e)
+    );
+  };
 
   return (
     <div
@@ -85,9 +105,24 @@ export const TextScrapNode = ({
       } as React.CSSProperties}
       onClick={() => setIsAskew(false)}
     >
-      <Handle type="target" position={Position.Top} />
-      <p className="scrap-text">{text || "[empty text scrap]"}</p>
-      <Handle type="source" position={Position.Bottom} />
+      <Handle type="target" position={Position.Top} className="scrap-handle" />
+      <p className="scrap-text">
+        {chunks.map((chunk, i) => (
+          <span
+            key={chunk.id}
+            className={[
+              "chunk",
+              chunk.parentNodeId !== id ? "chunk--foreign" : "",
+            ].filter(Boolean).join(" ")}
+            onMouseEnter={() => handleChunkEnter(chunk)}
+            onMouseLeave={handleChunkLeave}
+          >
+            {chunk.text}{i < chunks.length - 1 ? " " : ""}
+          </span>
+        ))}
+        {chunks.length === 0 && <span className="chunk">[empty text scrap]</span>}
+      </p>
+      <Handle type="source" position={Position.Bottom} className="scrap-handle" />
     </div>
   );
 };

@@ -38,7 +38,7 @@ import { useCanvasContext } from '../context/CanvasContext';
 const Flow = () => {
   const { userID, backend, loginStatus } = useAppContext();
   const { saveCanvas, canvasName, canvasID, setCanvasId, pullCanvas, quickSaveToBrowser, pullCanvasFromBrowser, setCanvasName, setLastSaved, createNewCanvas } = useCanvasContext();  //setCanvasName//the nodes as saved to the context and database
-  const { nodes, setNodes, edges, setEdges, drawEdge, saveCurrentViewport, canvasToObject, handleOnEdgesChange, handleOnNodesChange, onNodesDelete, deleteNodeById } = useNodeContext(); //useNodesState(initialNodes);   //the nodes as being rendered in the Flow Canvas
+  const { nodes, setNodes, edges, setEdges, drawEdge, mergeNodes, saveCurrentViewport, canvasToObject, handleOnEdgesChange, handleOnNodesChange, onNodesDelete, deleteNodeById } = useNodeContext(); //useNodesState(initialNodes);   //the nodes as being rendered in the Flow Canvas
   const { screenToFlowPosition, setViewport, getViewport, getNodesBounds, getIntersectingNodes, getNode } = useReactFlow();
   const { draggableType, draggableData, setDraggableData, setDraggableType} = useDnD(); //dragStartPosition, setDragStartPosition
 
@@ -210,18 +210,12 @@ useOnViewportChange({
     content: string = "your text here. click the pencil icon in the top right to edit. Use Alt+Click to generate new nodes.",
     provenance: "user" | "history" | "ai" = "user",
     position?: { x: number; y: number },
-    hasNoKeywords: boolean = false,
     parentNodeId?: string,
-    similarTexts?: any[],
   ) => {
     let finalPosition = position;
 
     // Check if this is a default text node and no position is provided
-    const isDefaultNode =
-      // content === "your text here" &&
-      provenance === "user" &&
-      !position &&
-      !hasNoKeywords;
+    const isDefaultNode = provenance === "user" && !position;
 
     if (isDefaultNode) {
       // Get the center of the top-left quadrant of the screen
@@ -244,19 +238,19 @@ useOnViewportChange({
       console.log("making a default text node");
     }
 
+    const nodeId = `text-${uuidv4()}`;
+
     const data: TextWithKeywordsNodeData = isDefaultNode
       ? defaultTextWithKeywordsNodeData
       : {
-          words: content.split(" ").map((word) => ({ value: word })),
-          provenance,
+          chunks: [{ id: uuidv4(), text: content, parentNodeId: nodeId }],
           content,
+          provenance,
           intersections: [],
-          similarTexts: similarTexts ?? [],
-          hasNoKeywords,
         };
 
     const newTextWithKeywordsNode: AppNode = {
-      id: `text-${uuidv4()}`,
+      id: nodeId,
       type: "text",
       zIndex: 1000,
       position: finalPosition ?? { x: 250, y: 250 },
@@ -371,8 +365,7 @@ useOnViewportChange({
       } else if ("content" in draggableData) {
        const provenance = "provenance" in draggableData ? draggableData["provenance"] as "user" | "history" | "ai" : "user";
        const parentNodeId = "parentNodeId" in draggableData ? draggableData["parentNodeId"] as string : undefined; 
-       const similarTexts = "similarTexts" in draggableData ? draggableData["similarTexts"] as any[] : [];
-       addTextWithKeywordsNode(draggableData["content"] as string, provenance, position, false, parentNodeId, similarTexts);
+       addTextWithKeywordsNode(draggableData["content"] as string, provenance, position, parentNodeId);
       }
     
       saveCanvas(canvasToObject(), canvasID, canvasName);
@@ -446,7 +439,7 @@ useOnViewportChange({
 
           if (response.status === 200) {
             const updatedPosition = getNode(loadingNodeId)?.position;
-            addTextWithKeywordsNode(response.data.text, "ai", updatedPosition, false, parentNodeId, []);  
+            addTextWithKeywordsNode(response.data.text, "ai", updatedPosition, parentNodeId);
             deleteNodeById(loadingNodeId);
           } // response error
           else {
@@ -629,13 +622,27 @@ return(
           {/*<MiniMap />*/}
           <Controls />
           <Panel position="top-right">
-            <button
-              onClick={() => addTextWithKeywordsNode()}
-              className="text-white bg-stone-800 w-10 h-10 flex items-center justify-center border border-gray-500 rounded hover:bg-stone-600 active:bg-stone-700 transition duration-300 cursor-pointer text-xl"
-              title="Add text note"
-            >
-              +
-            </button>
+            <div className="flex gap-2">
+              {(() => {
+                const selectedTextNodes = nodes.filter(n => n.selected && (n.type === "text" || n.type === "textwithkeywords"));
+                return selectedTextNodes.length >= 2 ? (
+                  <button
+                    onClick={() => mergeNodes(selectedTextNodes.map(n => n.id))}
+                    className="text-white bg-amber-700 px-3 h-10 flex items-center justify-center border border-amber-500 rounded hover:bg-amber-600 active:bg-amber-800 transition duration-300 cursor-pointer text-sm font-medium"
+                    title="Merge selected notes"
+                  >
+                    Merge ({selectedTextNodes.length})
+                  </button>
+                ) : null;
+              })()}
+              <button
+                onClick={() => addTextWithKeywordsNode()}
+                className="text-white bg-stone-800 w-10 h-10 flex items-center justify-center border border-gray-500 rounded hover:bg-stone-600 active:bg-stone-700 transition duration-300 cursor-pointer text-xl"
+                title="Add text note"
+              >
+                +
+              </button>
+            </div>
           </Panel>
         </ReactFlow>
       </div>

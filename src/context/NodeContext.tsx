@@ -11,8 +11,8 @@ import {
   applyEdgeChanges,
   addEdge
   } from '@xyflow/react';
-import { TextWithKeywordsNodeData, AppNode } from '../nodes/types';
-import { stringToWords } from '../utils/utilityFunctions';
+import { TextWithKeywordsNodeData, Chunk, AppNode } from '../nodes/types';
+import { wordsToString } from '../utils/utilityFunctions';
 import {useSearchParams} from "react-router-dom";
 import { useAppContext } from './AppContext';
 import { useCanvasContext } from './CanvasContext';
@@ -33,7 +33,7 @@ interface NodeContextProps {
   setNodes: React.Dispatch<React.SetStateAction<Node<any>[]>>; // Keep setNodes generic
   setEdges: React.Dispatch<React.SetStateAction<Edge<any>[]>>; // Keep setEdges generic
   canvasToObject: () => ReactFlowJsonObject;
-  mergeNodes: (nodesToMerge: { id: string; content: string; position: { x: number; y: number } }[]) => void;
+  mergeNodes: (nodeIds: string[]) => void;
   saveCurrentViewport: (viewport: Viewport) => void;
 }
 
@@ -92,47 +92,53 @@ export const NodeProvider: React.FC<{ children: React.ReactNode }> = ({ children
   
   
 
-  const mergeNodes = useCallback((nodesToMerge: { id: string; content: string; position: { x: number; y: number }; provenance?: string}[]) => {
-    if (nodesToMerge.length === 0) return;
+  const mergeNodes = useCallback((nodeIds: string[]) => {
+    if (nodeIds.length < 2) return;
 
-    // Combine the content of the nodes
-    const combinedContent = nodesToMerge.map(node => node.content).join(' ');
+    setNodes((currentNodes) => {
+      const sourceNodes = currentNodes.filter(n => nodeIds.includes(n.id));
 
-    // Calculate the position below the two parent nodes
-    const averagePosition = nodesToMerge.reduce(
-      (acc, node) => {
-        acc.x += node.position.x;
-        acc.y += node.position.y;
-        return acc;
-      },
-      { x: 0, y: 0 }
-    );
-    averagePosition.x /= nodesToMerge.length;
-    averagePosition.y /= nodesToMerge.length;
-    const newPosition = { x: averagePosition.x, y: averagePosition.y +210 }; // Position below the parents
+      // Collect chunks from all source nodes, with backward compat for words/content
+      const allChunks: Chunk[] = sourceNodes.flatMap(node => {
+        const d = node.data as TextWithKeywordsNodeData;
+        if (d.chunks && d.chunks.length > 0) return d.chunks;
+        const text = d.words ? wordsToString(d.words) : (d.content ?? '');
+        return [{ id: uuidv4(), text, parentNodeId: node.id }];
+      });
 
-    const newNode: Node<TextWithKeywordsNodeData> = {
-      id: `text-${uuidv4()}`,
-      type: 'text',
-      position: newPosition,
-      data: { content: combinedContent, words: stringToWords(combinedContent), provenance: "user", intersections: [] },
-    };
-    // Create new edges for each node in nodesToMerge with the new node as the target
-    nodesToMerge.forEach((node) => {
-      const newEdge: Edge = {
-        id: `edge-${node.id}-${newNode.id}`,
-        source: node.id,
-        target: newNode.id,
-        type: 'default',
+      const avgX = sourceNodes.reduce((a, n) => a + n.position.x, 0) / sourceNodes.length;
+      const maxY = Math.max(...sourceNodes.map(n => n.position.y));
+
+      const babyId = `text-${uuidv4()}`;
+      const babyNode: Node<TextWithKeywordsNodeData> = {
+        id: babyId,
+        type: 'text',
+        position: { x: avgX, y: maxY + 220 },
+        zIndex: 1000,
+        data: {
+          chunks: allChunks,
+          content: allChunks.map(c => c.text).join(' '),
+          provenance: 'user',
+          intersections: [],
+        },
       };
-      setEdges((prevEdges) => addEdge(newEdge, prevEdges));
+
+      // Draw edges from each source to the baby
+      setEdges(eds => [
+        ...eds,
+        ...sourceNodes.map(n => ({
+          id: `edge-${n.id}-${babyId}`,
+          source: n.id,
+          target: babyId,
+          type: 'default',
+        })),
+      ]);
+
+      return [...currentNodes, babyNode];
     });
-    
-    // Add the new node to the nodes state
-    setNodes((prevNodes) => prevNodes.concat(newNode));
 
     autoSaveCanvas(canvasToObject());
-  }, []);
+  }, [setEdges, autoSaveCanvas, canvasToObject]);
 
   const drawEdge = (parentNodeId: string, newNodeId: string, updatedNodes: AppNode[]) => {
     //console.log("Parent Node ID:", parentNodeId, "new node id: ", newNodeId);
