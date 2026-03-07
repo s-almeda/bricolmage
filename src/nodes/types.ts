@@ -18,12 +18,14 @@ export type Chunk = {
   originalText: string;   // snapshot at creation — never mutated
   parentNodeId: string;   // immediate source node (for edge highlighting)
   lineage: string[];      // full ancestor chain [oldest → ... → parentNodeId], append-only
+  sourceColor?: string;   // hex color of the source node at time this chunk was created/merged
   modified?: boolean;     // true if text diverged from originalText
 };
 
 /** Text scrap node data */
 export type TextScrapData = ScrapNodeData & {
   chunks?: Chunk[];
+  nodeColor?: string;     // warm palette color assigned at creation, inherited by chunks on merge
   words?: Array<Word | Keyword>; // legacy format — kept for backward compat with saved canvases
   intersections?: Array<{ id: string; position: { x: number; y: number }; content: string; }>;
   provenance?: "history" | "user" | "ai";

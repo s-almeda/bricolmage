@@ -291,28 +291,23 @@ button:hover {
   height: 0 !important;
 }
 
-/* Chunks: foreign chunks (from another node) get a warm highlight on hover */
+/* Chunks */
 .chunk {
   display: inline;
   border-radius: 2px;
+}
+
+/* Foreign chunks (from another source node) are hoverable.
+   Background color is applied via inline style using the chunk's sourceColor.
+   No permanent visual treatment — only the hovered chunk gets a background (via React state). */
+.chunk--foreign {
+  cursor: default;
   transition: background-color 0.15s ease;
 }
 
-.chunk--foreign {
-  cursor: default;
-  padding: 1px 2px;
-  margin: 0 -2px;
-}
-
-.chunk--foreign:hover {
-  background-color: rgba(210, 140, 60, 0.25);
-  border-radius: 2px;
-}
-
-/* Edge highlight — triggered by hovering a foreign chunk */
-.edge-highlighted .react-flow__edge-path {
-  stroke: #c47c35;
-  stroke-width: 2.5;
+/* Edge highlight color is set via JS (edge.style.stroke = sourceColor).
+   This rule handles the transition smoothly for all edges. */
+.react-flow__edge-path {
   transition: stroke 0.15s ease, stroke-width 0.15s ease;
 }
 

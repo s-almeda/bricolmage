@@ -13,6 +13,7 @@ import {
   } from '@xyflow/react';
 import { TextScrapData, Chunk, AppNode } from '../nodes/types';
 import { wordsToString } from '../utils/utilityFunctions';
+import { pickNodeColor } from '../nodes';
 import {useSearchParams} from "react-router-dom";
 import { useAppContext } from './AppContext';
 import { useCanvasContext } from './CanvasContext';
@@ -21,9 +22,11 @@ import { debounce } from 'lodash';
 import {v4 as uuidv4} from 'uuid';
 
 
+export type SelectedChunk = { nodeId: string; chunkId: string };
+
 interface NodeContextProps {
   nodes: Node<any>[]; // Keep nodes generic
-  edges: Edge<any>[]; // Keep edges generic 
+  edges: Edge<any>[]; // Keep edges generic
   currentViewport: Viewport;
   handleOnNodesChange: (changes: any) => void;
   handleOnEdgesChange: (changes: any) => void;
@@ -35,6 +38,9 @@ interface NodeContextProps {
   canvasToObject: () => ReactFlowJsonObject;
   mergeNodes: (nodeIds: string[]) => void;
   saveCurrentViewport: (viewport: Viewport) => void;
+  /** The single globally-selected chunk across the entire canvas. null = no chunk selected. */
+  selectedChunk: SelectedChunk | null;
+  setSelectedChunk: (sel: SelectedChunk | null) => void;
 }
 
 const NodeContext = createContext<NodeContextProps | undefined>(undefined);
@@ -51,6 +57,7 @@ export const NodeProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [nodes, setNodes] = useState<Node<any>[]>([]); // Keep nodes state generic
   const [edges, setEdges] = useState<Edge<any>[]>([]); // Keep edges state generic
   const [currentViewport, setCurrentViewport] = useState<Viewport>({ x: 0, y: 0, zoom: 1 });
+  const [selectedChunk, setSelectedChunk] = useState<SelectedChunk | null>(null);
 
   
   const saveCurrentViewport = useCallback((viewport: Viewport) => {
@@ -103,19 +110,21 @@ export const NodeProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // Rule: lineage is append-only — [oldest ancestor → ... → immediate parent]
       const allChunks: Chunk[] = sourceNodes.flatMap(node => {
         const d = node.data as TextScrapData;
+        const color = d.nodeColor; // carry source node's color into chunk
         if (d.chunks && d.chunks.length > 0) {
           return d.chunks.map(c => ({
             ...c,
-            // If chunk already has lineage (e.g. from a prior merge), extend it;
-            // otherwise this is the first hop so lineage starts with the source node.
+            sourceColor: c.sourceColor ?? color, // preserve existing sourceColor if already set
             lineage: c.parentNodeId === node.id ? c.lineage : [...c.lineage, c.parentNodeId],
             parentNodeId: node.id,
           }));
         }
         // Legacy compat: synthesize a chunk from content/words
         const text = d.words ? wordsToString(d.words) : (d.content ?? '');
-        return [{ id: uuidv4(), text, originalText: text, parentNodeId: node.id, lineage: [] }];
+        return [{ id: uuidv4(), text, originalText: text, parentNodeId: node.id, lineage: [], sourceColor: color }];
       });
+
+      const babyColor = pickNodeColor();
 
       const avgX = sourceNodes.reduce((a, n) => a + n.position.x, 0) / sourceNodes.length;
       const maxY = Math.max(...sourceNodes.map(n => n.position.y));
@@ -130,6 +139,7 @@ export const NodeProvider: React.FC<{ children: React.ReactNode }> = ({ children
           chunks: allChunks,
           content: allChunks.map(c => c.text).join(' '),
           provenance: 'user',
+          nodeColor: babyColor,
         },
       };
 
@@ -229,7 +239,7 @@ export const NodeProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
 
   return (
-    <NodeContext.Provider value={{ nodes, edges, currentViewport, setNodes, setEdges, drawEdge, mergeNodes, onNodesDelete, handleOnEdgesChange, handleOnNodesChange, canvasToObject, saveCurrentViewport, deleteNodeById }}>
+    <NodeContext.Provider value={{ nodes, edges, currentViewport, setNodes, setEdges, drawEdge, mergeNodes, onNodesDelete, handleOnEdgesChange, handleOnNodesChange, canvasToObject, saveCurrentViewport, deleteNodeById, selectedChunk, setSelectedChunk }}>
       {children}
     </NodeContext.Provider>
   );

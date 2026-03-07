@@ -17,7 +17,7 @@ import {
 
 } from "@xyflow/react";
 import {useSearchParams} from "react-router-dom";
-import { defaultTextScrapData } from "../nodes";
+import { pickNodeColor } from "../nodes";
 import { v4 as uuidv4 } from "uuid";
 
 
@@ -239,14 +239,15 @@ useOnViewportChange({
     }
 
     const nodeId = `text-${uuidv4()}`;
+    const nodeColor = pickNodeColor();
+    const text = isDefaultNode ? "your text here. click to edit." : content;
 
-    const data: TextScrapData = isDefaultNode
-      ? defaultTextScrapData
-      : {
-          chunks: [{ id: uuidv4(), text: content, originalText: content, parentNodeId: nodeId, lineage: [] }],
-          content,
-          provenance,
-        };
+    const data: TextScrapData = {
+      chunks: [{ id: uuidv4(), text, originalText: text, parentNodeId: nodeId, lineage: [], sourceColor: nodeColor }],
+      content: text,
+      provenance,
+      nodeColor,
+    };
 
     const newNode: AppNode = {
       id: nodeId,

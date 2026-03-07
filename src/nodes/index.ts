@@ -5,6 +5,7 @@ import { TextScrapNode } from "./TextScrapNode";
 import { LoadingNode } from "./LoadingNode";
 
 import type { TextScrapData } from "./types";
+export { SCRAP_PALETTE, pickNodeColor } from "./palette";
 
 // Placeholder ID for the default node's single chunk — real nodes get a uuidv4
 const DEFAULT_NODE_ID = "default-text-node";
