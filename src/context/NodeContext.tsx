@@ -1,4 +1,4 @@
-import React, { useEffect, createContext, useContext, useState, useCallback } from 'react';
+import React, { useEffect, createContext, useContext, useState, useCallback, useRef } from 'react';
 import { 
   Node, 
   Edge, 
@@ -20,6 +20,13 @@ import { useCanvasContext } from './CanvasContext';
 
 import { debounce } from 'lodash';
 import {v4 as uuidv4} from 'uuid';
+import {
+  appendHistoryAction,
+  appendNodeLedgerRecord,
+  makeHistoryAction,
+  makeNodeLedgerTombstone,
+  makeNodeLedgerUpsert,
+} from '../utils/historyStore';
 
 
 export type SelectedChunk = { nodeId: string; chunkId: string };
@@ -41,13 +48,15 @@ interface NodeContextProps {
   /** The single globally-selected chunk across the entire canvas. null = no chunk selected. */
   selectedChunk: SelectedChunk | null;
   setSelectedChunk: (sel: SelectedChunk | null) => void;
+  logChunkEditAction: (args: { nodeId: string; chunkId: string; oldText: string; newText: string }) => void;
+  appendNodeSnapshotToLedger: (node: Node<any>) => void;
 }
 
 const NodeContext = createContext<NodeContextProps | undefined>(undefined);
 
 export const NodeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
  
-  const { loginStatus } = useAppContext(); //userID, backend
+  const { loginStatus, userID } = useAppContext(); //userID, backend
   const { canvasName, canvasID, quickSaveToBrowser, saveCanvas } = useCanvasContext();  //setCanvasName//the nodes as saved to the context and database
   const [searchParams] = useSearchParams();
 
@@ -58,11 +67,62 @@ export const NodeProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [edges, setEdges] = useState<Edge<any>[]>([]); // Keep edges state generic
   const [currentViewport, setCurrentViewport] = useState<Viewport>({ x: 0, y: 0, zoom: 1 });
   const [selectedChunk, setSelectedChunk] = useState<SelectedChunk | null>(null);
+  const seenNodeIdsRef = useRef<Set<string>>(new Set());
+  const initializedLedgerRef = useRef(false);
+  const lastViewportLogRef = useRef(0);
 
   
   const saveCurrentViewport = useCallback((viewport: Viewport) => {
     setCurrentViewport(viewport);
-  }, []);
+
+    const now = Date.now();
+    if (now - lastViewportLogRef.current > 10000) {
+      lastViewportLogRef.current = now;
+      void appendHistoryAction(
+        makeHistoryAction({
+          canvasId: canvasID,
+          userId: userID,
+          actionType: 'viewport_changed',
+          payload: { viewport },
+        })
+      );
+    }
+  }, [canvasID, userID]);
+
+  const logHistoryAction = useCallback((actionType: string, payload: Record<string, unknown>) => {
+    void appendHistoryAction(
+      makeHistoryAction({
+        canvasId: canvasID,
+        userId: userID,
+        actionType,
+        payload,
+      })
+    );
+  }, [canvasID, userID]);
+
+  const appendNodeSnapshotToLedger = useCallback((node: Node<any>) => {
+    seenNodeIdsRef.current.add(node.id);
+    void appendNodeLedgerRecord(
+      makeNodeLedgerUpsert({
+        canvasId: canvasID,
+        node,
+      })
+    );
+  }, [canvasID]);
+
+  const appendNodeTombstoneToLedger = useCallback((nodeId: string) => {
+    void appendNodeLedgerRecord(
+      makeNodeLedgerTombstone({
+        canvasId: canvasID,
+        nodeId,
+      })
+    );
+  }, [canvasID]);
+
+  const logChunkEditAction = useCallback((args: { nodeId: string; chunkId: string; oldText: string; newText: string }) => {
+    if (args.oldText === args.newText) return;
+    logHistoryAction('chunk_text_edited', args);
+  }, [logHistoryAction]);
 
   const canvasToObject = useCallback((): ReactFlowJsonObject => {
     //console.log("current nodes:" , nodes)
@@ -92,8 +152,9 @@ export const NodeProvider: React.FC<{ children: React.ReactNode }> = ({ children
   (nodeId: string) => {
     setEdges((currentEdges) => currentEdges.filter((edge) => edge.source !== nodeId && edge.target !== nodeId));
     setNodes((currentNodes) => currentNodes.filter((node) => node.id !== nodeId));
+    logHistoryAction('node_deleted', { nodeId, mode: 'single_delete' });
     autoSaveCanvas(canvasToObject());
-  },[]);
+  },[logHistoryAction]);
 
 
   
@@ -178,11 +239,17 @@ export const NodeProvider: React.FC<{ children: React.ReactNode }> = ({ children
         })),
       ]);
 
+      logHistoryAction('nodes_merged', {
+        sourceNodeIds: sourceNodes.map(n => n.id),
+        mergedNodeId: babyId,
+        chunkCount: collapsedChunks.length,
+      });
+
       return [...currentNodes, babyNode];
     });
 
     autoSaveCanvas(canvasToObject());
-  }, [setEdges, autoSaveCanvas, canvasToObject]);
+  }, [setEdges, autoSaveCanvas, canvasToObject, logHistoryAction]);
 
   const drawEdge = (parentNodeId: string, newNodeId: string, updatedNodes: AppNode[]) => {
     //console.log("Parent Node ID:", parentNodeId, "new node id: ", newNodeId);
@@ -202,6 +269,11 @@ export const NodeProvider: React.FC<{ children: React.ReactNode }> = ({ children
       };
 
       setEdges((eds) => addEdge(newEdge, eds));
+      logHistoryAction('edge_created', {
+        edgeId: newEdge.id,
+        source: parentNodeId,
+        target: newNodeId,
+      });
     }
   };
 
@@ -225,6 +297,7 @@ export const NodeProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const onNodesDelete = useCallback(
     (deleted: any[]) => {
+      let allCreatedEdges: Array<{ id: string; source: string; target: string }> = [];
       setEdges(
         deleted.reduce((acc, node) => {
           const incomers = getIncomers(node, nodes, edges);
@@ -243,17 +316,56 @@ export const NodeProvider: React.FC<{ children: React.ReactNode }> = ({ children
             })),
           );
 
+          allCreatedEdges = [...allCreatedEdges, ...createdEdges];
+
           return [...remainingEdges, ...createdEdges];
         }, edges),
       );
+
+      logHistoryAction('nodes_deleted_rewired', {
+        deletedNodeIds: deleted.map((node) => node.id),
+        rewiredEdges: allCreatedEdges,
+      });
 
       setNodes((prevNodes) =>
         prevNodes.filter((node) => !deleted.some((delNode) => delNode.id === node.id))
       );
 
     },
-    [nodes, edges, canvasID, canvasName, saveCanvas, canvasToObject],
+    [nodes, edges, logHistoryAction],
   );
+
+
+  useEffect(() => {
+    if (!initializedLedgerRef.current) {
+      initializedLedgerRef.current = true;
+      nodes.forEach((node) => {
+        seenNodeIdsRef.current.add(node.id);
+      });
+      return;
+    }
+
+    const currentIds = new Set(nodes.map((node) => node.id));
+
+    nodes.forEach((node) => {
+      if (!seenNodeIdsRef.current.has(node.id)) {
+        seenNodeIdsRef.current.add(node.id);
+        appendNodeSnapshotToLedger(node);
+        logHistoryAction('node_created', {
+          nodeId: node.id,
+          nodeType: node.type,
+          position: node.position,
+        });
+      }
+    });
+
+    Array.from(seenNodeIdsRef.current).forEach((nodeId) => {
+      if (!currentIds.has(nodeId)) {
+        appendNodeTombstoneToLedger(nodeId);
+        seenNodeIdsRef.current.delete(nodeId);
+      }
+    });
+  }, [nodes, appendNodeSnapshotToLedger, appendNodeTombstoneToLedger, logHistoryAction]);
 
 
 
@@ -263,7 +375,7 @@ export const NodeProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
 
   return (
-    <NodeContext.Provider value={{ nodes, edges, currentViewport, setNodes, setEdges, drawEdge, mergeNodes, onNodesDelete, handleOnEdgesChange, handleOnNodesChange, canvasToObject, saveCurrentViewport, deleteNodeById, selectedChunk, setSelectedChunk }}>
+    <NodeContext.Provider value={{ nodes, edges, currentViewport, setNodes, setEdges, drawEdge, mergeNodes, onNodesDelete, handleOnEdgesChange, handleOnNodesChange, canvasToObject, saveCurrentViewport, deleteNodeById, selectedChunk, setSelectedChunk, logChunkEditAction, appendNodeSnapshotToLedger }}>
       {children}
     </NodeContext.Provider>
   );

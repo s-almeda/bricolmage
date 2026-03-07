@@ -90,7 +90,7 @@ export const TextScrapNode = ({
   positionAbsoluteY,
 }: NodeProps<AppNode<TextScrapData>>) => {
   const { setEdges, addNodes, setNodes, getNodes, getNode, getIntersectingNodes } = useReactFlow();
-  const { selectedChunk, setSelectedChunk, mergeNodes } = useNodeContext();
+  const { selectedChunk, setSelectedChunk, mergeNodes, logChunkEditAction, appendNodeSnapshotToLedger } = useNodeContext();
 
   // Derive chunks; fall back to legacy words/content for old saved canvases
   const legacyText = data.words ? wordsToString(data.words) : (data.content ?? "");
@@ -172,6 +172,8 @@ export const TextScrapNode = ({
   };
 
   const confirmEditChunk = (chunkId: string) => {
+    let editedNodeSnapshot: AppNode<TextScrapData> | null = null;
+
     setNodes(nds =>
       nds.map(n => {
         if (n.id !== id) return n;
@@ -186,7 +188,14 @@ export const TextScrapNode = ({
 
         const nextModified = editText !== existingChunk.originalText;
 
-        return {
+        logChunkEditAction({
+          nodeId: id,
+          chunkId,
+          oldText: existingChunk.text,
+          newText: editText,
+        });
+
+        const nextNode = {
           ...n,
           data: {
             ...d,
@@ -195,8 +204,17 @@ export const TextScrapNode = ({
             ),
           },
         };
+
+        editedNodeSnapshot = nextNode as AppNode<TextScrapData>;
+
+        return nextNode;
       })
     );
+
+    if (editedNodeSnapshot) {
+      appendNodeSnapshotToLedger(editedNodeSnapshot);
+    }
+
     setEditingChunkId(null);
   };
 
