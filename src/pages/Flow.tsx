@@ -4,7 +4,6 @@ import { useCallback, useEffect, useState, type MouseEvent } from "react";
 import axios from "axios";
 import {
   ReactFlow,
-  Background,
   Controls,
   Panel,
   //MiniMap,
@@ -607,7 +606,7 @@ return(
 
 
             
-      <div style={{ width: '100%', height: '100%' }}>
+      <div className="canvas-bg" style={{ width: '100%', height: '100%', position: 'relative' }}>
         <ReactFlow
           nodes={nodes}
           edges={edges}
@@ -627,7 +626,6 @@ return(
           fitView
           selectionOnDrag={true}
         >
-          <Background />
           {/*<MiniMap />*/}
           <Controls />
           <Panel position="top-right">

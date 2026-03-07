@@ -200,3 +200,83 @@ button:hover {
   background-color: transparent; /* Transparent scrollbar track */
 }
 
+
+/* ============================================================
+   CANVAS BACKGROUND — warm desaturated paper
+   ============================================================ */
+
+.canvas-bg {
+  background-color: #ddd3be;
+}
+
+.canvas-bg::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg'><filter id='noise-filter'><feTurbulence type='fractalNoise' baseFrequency='0.7' numOctaves='4' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/><feComponentTransfer><feFuncR type='linear' slope='0.64'/><feFuncG type='linear' slope='0.64'/><feFuncB type='linear' slope='0.64'/><feFuncA type='linear' slope='0.41'/></feComponentTransfer><feComponentTransfer><feFuncR type='linear' slope='3' intercept='-1.00'/><feFuncG type='linear' slope='3' intercept='-1.00'/><feFuncB type='linear' slope='3' intercept='-1.00'/></feComponentTransfer></filter><rect width='100%' height='100%' filter='url(%23noise-filter)'/></svg>");
+  background-size: cover;
+  opacity: 0.35;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* Hide the ReactFlow attribution watermark */
+.react-flow__attribution {
+  display: none;
+}
+
+
+/* ============================================================
+   SCRAP PAPER NODES
+   ============================================================ */
+
+.scrap-paper {
+  /* --texture-url and --bg-pos injected as inline style from React */
+  background-image: var(--texture-url, none);
+  background-size: 150%;
+  background-position: var(--bg-pos, 50% 50%);
+  background-blend-mode: multiply;
+  border-radius: 0px;
+  padding: 12px 14px;
+  box-shadow:
+    1px 3px 3px rgba(0, 0, 0, 0.1),
+    1px 2px 2px rgba(0, 0, 0, 0.42);
+  /* transform is set entirely via inline style in React */
+  transform-origin: top center;
+  transition: transform 0.4s ease-out, box-shadow 0.3s ease;
+  cursor: default;
+  min-width: 120px;
+  max-width: 240px;
+}
+
+/* Lined paper — cooler, slightly bluer white so ruled lines show clearly */
+.scrap-paper.lined {
+  background-color: #f2f4f7;
+}
+
+/* Unlined paper — warm cream */
+.scrap-paper.unlined {
+  background-color: #fdf8ee;
+}
+
+/* Askew — deeper shadow only, transform handled in React */
+.scrap-paper.askew {
+  box-shadow:
+    3px 5px 5px rgba(0, 0, 0, 0.22),
+    0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+/* While dragging: kill transition so tilt tracks the cursor instantly.
+   Spring-back happens when dragging stops and transition re-enables. */
+.scrap-paper.is-dragging {
+  transition: box-shadow 0.3s ease;
+}
+
+.scrap-text {
+  font-size: 13px;
+  margin: 0;
+  white-space: pre-wrap;
+  color: #3a3028;
+  line-height: 1.5;
+}
+

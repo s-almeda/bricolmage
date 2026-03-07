@@ -1,6 +1,7 @@
-# ArtiFactor! 
-(name is tentative lol)
+# BricolMage 
 
+<!--
+legacy artifactor documentation
 ## HOW TO RUN THIS CODE
 1. git clone this
 2. open up Terminal and cd into the directory!
@@ -65,4 +66,4 @@ this means we’re back on the “screen” that’s running the server
 2. start the server again: `node server.js`
 3. use **CTRL+A** **CTRL+D** to leave the “screen” on without closing it
 4. you can exit safely now!
-
+ -->
