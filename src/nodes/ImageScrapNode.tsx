@@ -1,4 +1,4 @@
-import { NodeToolbar, Position } from "@xyflow/react";
+import { Handle, NodeToolbar, Position } from "@xyflow/react";
 import type { NodeProps } from "@xyflow/react";
 import type { AppNode, ImageScrapData } from "./types";
 import { useEffect, useRef, useState } from "react";
@@ -109,6 +109,7 @@ export const ImageScrapNode = ({
         }}
         onClick={() => setIsAskew(false)}
       >
+        <Handle type="target" position={Position.Top} className="scrap-handle" />
       {data.content ? (
         <img
           src={data.content}
@@ -120,6 +121,7 @@ export const ImageScrapNode = ({
       ) : (
         <div className="image-scrap-placeholder">[image scrap]</div>
       )}
+        <Handle type="source" position={Position.Bottom} className="scrap-handle" />
       </div>
     </>
   );
