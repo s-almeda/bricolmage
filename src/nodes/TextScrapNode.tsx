@@ -2,10 +2,10 @@ import { Handle, Position, useReactFlow, NodeToolbar } from "@xyflow/react";
 import type { NodeProps } from "@xyflow/react";
 import type { AppNode, TextScrapData, Chunk } from "./types";
 import { wordsToString } from "../utils/utilityFunctions";
-import { useState, useEffect, useRef } from "react";
+import { Fragment, useState, useEffect, useRef } from "react";
 import { v4 as uuidv4 } from "uuid";
 import { pickNodeColor } from "./palette";
-import { Copy, Pencil, Search, Sparkles } from "lucide-react";
+import { Combine, Copy, Pencil, Search, Sparkles } from "lucide-react";
 import { useNodeContext } from "../context/NodeContext";
 
 const LINED_TEXTURES = [
@@ -89,8 +89,8 @@ export const TextScrapNode = ({
   positionAbsoluteX,
   positionAbsoluteY,
 }: NodeProps<AppNode<TextScrapData>>) => {
-  const { setEdges, addNodes, setNodes } = useReactFlow();
-  const { selectedChunk, setSelectedChunk } = useNodeContext();
+  const { setEdges, addNodes, setNodes, getNodes, getNode, getIntersectingNodes } = useReactFlow();
+  const { selectedChunk, setSelectedChunk, mergeNodes } = useNodeContext();
 
   // Derive chunks; fall back to legacy words/content for old saved canvases
   const legacyText = data.words ? wordsToString(data.words) : (data.content ?? "");
@@ -251,6 +251,34 @@ export const TextScrapNode = ({
     ? chunks.find(c => c.id === selectedChunkId) ?? null
     : null;
 
+  const getMergeNodeIds = (): string[] => {
+    const allNodes = getNodes();
+    const selectedTextNodeIds = allNodes
+      .filter(n => n.type === "text" && n.selected)
+      .map(n => n.id);
+
+    const selectedCandidateIds = selectedTextNodeIds.filter(nodeId => nodeId !== id);
+
+    const currentNode = getNode(id);
+    const overlappingCandidateIds = currentNode
+      ? getIntersectingNodes(currentNode)
+          .filter(n => n.type === "text" && n.id !== id)
+          .map(n => n.id)
+      : [];
+
+    const candidateIds = Array.from(new Set([...selectedCandidateIds, ...overlappingCandidateIds]));
+    return candidateIds.length > 0 ? [id, ...candidateIds] : [];
+  };
+
+  const mergeNodeIds = activeChunk ? [] : getMergeNodeIds();
+  const canMerge = mergeNodeIds.length >= 2;
+
+  const handleMerge = () => {
+    if (!canMerge) return;
+    mergeNodes(mergeNodeIds);
+    setSelectedChunk(null);
+  };
+
   const toolbarColor = activeChunk
     ? (activeChunk.sourceColor ?? data.nodeColor ?? FALLBACK_COLOR)
     : "#6b5040"; // neutral warm brown for node-level toolbar
@@ -266,7 +294,7 @@ export const TextScrapNode = ({
             display: "flex",
             gap: "2px",
             alignItems: "center",
-            background: hexToRgba(toolbarColor, 0.08),
+            background: "rgba(255,255,255,0.92)",
             border: `1.5px solid ${toolbarColor}`,
             borderRadius: "8px",
             padding: "3px 5px",
@@ -291,6 +319,11 @@ export const TextScrapNode = ({
             padding: "3px 5px",
             boxShadow: "0 2px 8px rgba(0,0,0,0.15)",
           }}>
+            {canMerge && (
+              <ToolbarBtn title={`Merge notes (${mergeNodeIds.length})`} onClick={handleMerge}>
+                <Combine size={16} />
+              </ToolbarBtn>
+            )}
             <ToolbarBtn title="Duplicate note" onClick={handleDuplicateNode}>
               <Copy size={16} />
             </ToolbarBtn>
@@ -328,82 +361,81 @@ export const TextScrapNode = ({
             const color = chunk.sourceColor ?? FALLBACK_COLOR;
             const isChunkSelected = selectedChunkId === chunk.id;
             const isEditing = editingChunkId === chunk.id;
-            const isDimmed = editingChunkId !== null && !isEditing;
+            const isDimmedByChunkSelection = selectedChunkId !== null && !isChunkSelected;
+            const isDimmed = (editingChunkId !== null && !isEditing) || isDimmedByChunkSelection;
 
             if (isEditing) {
               return (
-                <span
-                  key={chunk.id}
-                  style={{
-                    display: "inline",
-                    background: "#ffffff",
-                    borderRadius: "3px",
-                    padding: "1px 3px",
-                    margin: "0 -3px",
-                    boxShadow: "0 0 0 2px rgba(0,0,0,0.12)",
-                  }}
-                >
-                  <textarea
-                    value={editText}
-                    onChange={e => setEditText(e.target.value)}
-                    onBlur={() => confirmEditChunk(chunk.id)}
-                    onKeyDown={e => {
-                      if (e.key === "Enter" && !e.shiftKey) {
-                        e.preventDefault();
-                        confirmEditChunk(chunk.id);
-                      }
-                      if (e.key === "Escape") setEditingChunkId(null);
-                    }}
-                    autoFocus
+                <Fragment key={chunk.id}>
+                  <span
                     style={{
-                      background: "transparent",
-                      border: "none",
-                      resize: "none",
-                      padding: 0,
-                      margin: 0,
-                      width: "100%",
-                      minWidth: "60px",
-                      outline: "none",
-                      fontFamily: "inherit",
-                      fontSize: "inherit",
-                      lineHeight: "inherit",
-                      color: "inherit",
                       display: "inline",
-                      verticalAlign: "baseline",
                     }}
-                  />
-                </span>
+                  >
+                    <textarea
+                      value={editText}
+                      onChange={e => setEditText(e.target.value)}
+                      onBlur={() => confirmEditChunk(chunk.id)}
+                      onKeyDown={e => {
+                        if (e.key === "Enter" && !e.shiftKey) {
+                          e.preventDefault();
+                          confirmEditChunk(chunk.id);
+                        }
+                        if (e.key === "Escape") setEditingChunkId(null);
+                      }}
+                      autoFocus
+                      style={{
+                        background: "transparent",
+                        border: "none",
+                        resize: "none",
+                        padding: 0,
+                        margin: 0,
+                        width: "100%",
+                        minWidth: "60px",
+                        outline: "none",
+                        fontFamily: "inherit",
+                        fontSize: "inherit",
+                        lineHeight: "inherit",
+                        color: "inherit",
+                        display: "inline",
+                        verticalAlign: "baseline",
+                      }}
+                    />
+                  </span>
+                  {i < chunks.length - 1 ? " " : ""}
+                </Fragment>
               );
             }
 
             return (
-              <span
-                key={chunk.id}
-                className={["chunk", isForeign ? "chunk--foreign" : ""].filter(Boolean).join(" ")}
-                style={{
-                  marginRight: isChunkSelected ? "0px" : "3px",
-                  transition: "opacity 0.15s ease",
-                  opacity: isDimmed ? 0.35 : 1,
-                  ...(isChunkSelected
-                    ? { backgroundColor: hexToRgba(color, 0.28), borderRadius: "2px", outline: `1px solid ${hexToRgba(color, 0.55)}`, padding: "1px 3px", margin: "0 -3px" }
-                    : isForeign && hoveredChunkId === chunk.id
-                    ? { backgroundColor: hexToRgba(color, 0.22), borderRadius: "2px" }
-                    : {}),
-                }}
-                onMouseEnter={() => handleChunkEnter(chunk)}
-                onMouseLeave={() => handleChunkLeave(chunk)}
-                onClick={e => {
-                  e.stopPropagation();
-                  selectChunk(chunk);
-                }}
-                onDoubleClick={e => {
-                  e.stopPropagation();
-                  startEditChunk(chunk);
-                  setNodes(nds => nds.map(n => n.id === id ? { ...n, selected: true } : n));
-                }}
-              >
-                {chunk.text}{i < chunks.length - 1 ? " " : ""}
-              </span>
+              <Fragment key={chunk.id}>
+                <span
+                  className={["chunk", isForeign ? "chunk--foreign" : ""].filter(Boolean).join(" ")}
+                  style={{
+                    transition: "opacity 0.15s ease, color 0.15s ease",
+                    opacity: isDimmed ? 0.35 : 1,
+                    ...(isChunkSelected
+                      ? { color: "#1f1f1f" }
+                      : isForeign && hoveredChunkId === chunk.id
+                      ? { backgroundColor: hexToRgba(color, 0.22), borderRadius: "2px", padding: "0 1px" }
+                      : {}),
+                  }}
+                  onMouseEnter={() => handleChunkEnter(chunk)}
+                  onMouseLeave={() => handleChunkLeave(chunk)}
+                  onClick={e => {
+                    e.stopPropagation();
+                    selectChunk(chunk);
+                  }}
+                  onDoubleClick={e => {
+                    e.stopPropagation();
+                    startEditChunk(chunk);
+                    setNodes(nds => nds.map(n => n.id === id ? { ...n, selected: true } : n));
+                  }}
+                >
+                  {chunk.text}
+                </span>
+                {i < chunks.length - 1 ? " " : ""}
+              </Fragment>
             );
           })}
           {chunks.length === 0 && <span className="chunk">[empty text scrap]</span>}

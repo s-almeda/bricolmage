@@ -38,7 +38,7 @@ import { useCanvasContext } from '../context/CanvasContext';
 const Flow = () => {
   const { userID, backend, loginStatus } = useAppContext();
   const { saveCanvas, canvasName, canvasID, setCanvasId, pullCanvas, quickSaveToBrowser, pullCanvasFromBrowser, setCanvasName, setLastSaved, createNewCanvas } = useCanvasContext();  //setCanvasName//the nodes as saved to the context and database
-  const { nodes, setNodes, edges, setEdges, drawEdge, mergeNodes, saveCurrentViewport, canvasToObject, handleOnEdgesChange, handleOnNodesChange, onNodesDelete, deleteNodeById } = useNodeContext(); //useNodesState(initialNodes);   //the nodes as being rendered in the Flow Canvas
+  const { nodes, setNodes, edges, setEdges, drawEdge, saveCurrentViewport, canvasToObject, handleOnEdgesChange, handleOnNodesChange, onNodesDelete, deleteNodeById } = useNodeContext(); //useNodesState(initialNodes);   //the nodes as being rendered in the Flow Canvas
   const { screenToFlowPosition, setViewport, getViewport, getNodesBounds, getIntersectingNodes, getNode } = useReactFlow();
   const { draggableType, draggableData, setDraggableData, setDraggableType} = useDnD(); //dragStartPosition, setDragStartPosition
 
@@ -621,18 +621,6 @@ return(
           <Controls />
           <Panel position="top-right">
             <div className="flex gap-2">
-              {(() => {
-                const selectedTextNodes = nodes.filter(n => n.selected && (n.type === "text" || n.type === "textwithkeywords"));
-                return selectedTextNodes.length >= 2 ? (
-                  <button
-                    onClick={() => mergeNodes(selectedTextNodes.map(n => n.id))}
-                    className="text-white bg-amber-700 px-3 h-10 flex items-center justify-center border border-amber-500 rounded hover:bg-amber-600 active:bg-amber-800 transition duration-300 cursor-pointer text-sm font-medium"
-                    title="Merge selected notes"
-                  >
-                    Merge ({selectedTextNodes.length})
-                  </button>
-                ) : null;
-              })()}
               <button
                 onClick={() => addTextScrapNode()}
                 className="text-white bg-stone-800 w-10 h-10 flex items-center justify-center border border-gray-500 rounded hover:bg-stone-600 active:bg-stone-700 transition duration-300 cursor-pointer text-xl"

@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import Flow from "./pages/Flow";
 import About from "./pages/About";
 import Admin from "./pages/Admin";
-import TestPage from "./pages/TestPage";
+// import TestPage from "./discarded_components/TestPage";
 
 import { DnDProvider } from "./context/DnDContext";
 import { CanvasProvider } from "./context/CanvasContext";
@@ -62,7 +62,7 @@ function AppContent() {
               <div className="relative h-screen w-screen overflow-hidden">
                 <Routes>
                   <Route path="/about" element={<About />} />
-                  <Route path="/test" element={<TestPage />} />
+                  {/* <Route path="/test" element={<TestPage />} /> */}
                   <Route path="/admin" element={<Admin />} />
                   <Route
                     path="/"

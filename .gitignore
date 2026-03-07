@@ -47,3 +47,4 @@ backend/database.db
 KnowledgeServer/app/generated_maps/*
 KnowledgeServer/app/jobs/__pycache__/*
 LOCALDB/staging/*dist/*
+dist/
