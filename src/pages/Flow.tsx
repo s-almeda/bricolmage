@@ -636,7 +636,7 @@ return(
               className="text-white bg-stone-800 w-10 h-10 flex items-center justify-center border border-gray-500 rounded hover:bg-stone-600 active:bg-stone-700 transition duration-300 cursor-pointer text-xl"
               title="Add text note"
             >
-              T
+              +
             </button>
           </Panel>
         </ReactFlow>
