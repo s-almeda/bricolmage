@@ -2,12 +2,22 @@ import type { Node, NodeProps } from "@xyflow/react";
 //all nodes will have these things by default from react: https://reactflow.dev/api-reference/types/node#fields
 
 /** ✅ Shared properties for all custom nodes */
-export type ArtifactorNodeData = { // all of our nodes will have these things! 
+export type ArtifactorNodeData = { // all of our nodes will have these things!
   content?: string; // Common content field for all nodes
   className?: string;
   xOffset?: number;
   yOffset?: number;
 }
+
+/**
+ * A Chunk is a piece of text with provenance — it knows which node it originally came from.
+ * Merged nodes hold multiple chunks, one per source.
+ */
+export type Chunk = {
+  id: string;
+  text: string;
+  parentNodeId: string; // the node this chunk originated from
+};
 
 /**  Specific Node Data Types */
 
