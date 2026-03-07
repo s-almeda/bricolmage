@@ -205,6 +205,40 @@ export const TextScrapNode = ({
   /** Duplicate entire node — copies all chunks as-is (provenance intact, no new lineage). */
   const handleDuplicateNode = () => {
     const newId = `text-${uuidv4()}`;
+
+    const sourceChunks: Chunk[] = chunks.length > 0
+      ? chunks
+      : [{ id: `legacy-${id}`, text: legacyText, originalText: legacyText, parentNodeId: id, lineage: [] }];
+
+    const collapsedText = sourceChunks
+      .map(c => (c.text ?? "").trim())
+      .filter(Boolean)
+      .join(" ");
+
+    const collapsedOriginalText = sourceChunks
+      .map(c => (c.originalText ?? c.text ?? "").trim())
+      .filter(Boolean)
+      .join(" ");
+
+    const collapsedLineage = Array.from(
+      new Set(
+        sourceChunks.flatMap(c => [
+          ...(c.lineage ?? []),
+          c.parentNodeId,
+        ])
+      )
+    ).filter(ancestorId => ancestorId && ancestorId !== id);
+
+    const collapsedChunk: Chunk = {
+      id: uuidv4(),
+      text: collapsedText,
+      originalText: collapsedOriginalText || collapsedText,
+      parentNodeId: id,
+      lineage: collapsedLineage,
+      sourceColor: data.nodeColor,
+      modified: sourceChunks.some(c => c.modified === true),
+    };
+
     addNodes({
       id: newId,
       type: "text",
@@ -212,10 +246,21 @@ export const TextScrapNode = ({
       position: { x: positionAbsoluteX + 30, y: positionAbsoluteY + 30 },
       data: {
         ...data,
-        chunks: chunks.map(c => ({ ...c, id: uuidv4() })),
+        chunks: [collapsedChunk],
+        content: collapsedChunk.text,
         nodeColor: pickNodeColor(),
       } as TextScrapData,
     });
+
+    setEdges(eds => [
+      ...eds,
+      {
+        id: `edge-${id}-${newId}`,
+        source: id,
+        target: newId,
+        type: "default",
+      },
+    ]);
   };
 
   /** Extract a single chunk into a new node (equivalent to drag-out). */
