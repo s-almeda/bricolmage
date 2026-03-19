@@ -1,13 +1,13 @@
 
 
-import { useCallback, useEffect, useState, type MouseEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import axios from "axios";
 import {
   ReactFlow,
   Controls,
   Panel,
   //MiniMap,
-  ReactFlowJsonObject,
+
   Node,
   // // useNodesState,
   // Edge,
@@ -16,7 +16,6 @@ import {
   useReactFlow,
 
 } from "@xyflow/react";
-import {useSearchParams} from "react-router-dom";
 import { pickNodeColor } from "../nodes";
 import { v4 as uuidv4 } from "uuid";
 
@@ -32,15 +31,23 @@ import { calcNearbyPosition } from '../utils/utilityFunctions';
 import { useNodeContext } from "../context/NodeContext";
 import { useAppContext } from '../context/AppContext';
 import { useCanvasContext } from '../context/CanvasContext';
+import WelcomeModal from '../components/WelcomeModal';
+import { appendHistoryAction, makeHistoryAction } from '../utils/historyStore';
 // import { data } from "react-router-dom";
 //FYI: we now set the backend in App.tsx!
 
 const Flow = () => {
   const { userID, backend, loginStatus } = useAppContext();
-  const { saveCanvas, canvasName, canvasID, setCanvasId, pullCanvas, quickSaveToBrowser, pullCanvasFromBrowser, setCanvasName, setLastSaved, createNewCanvas } = useCanvasContext();  //setCanvasName//the nodes as saved to the context and database
+  const { saveCanvas, canvasName, canvasID, pullCanvas, quickSaveToBrowser, pullCanvasFromBrowser, setCanvasName, setLastSaved } = useCanvasContext();  //setCanvasName//the nodes as saved to the context and database
   const { nodes, setNodes, edges, setEdges, drawEdge, saveCurrentViewport, canvasToObject, handleOnEdgesChange, handleOnNodesChange, onNodesDelete, deleteNodeById } = useNodeContext(); //useNodesState(initialNodes);   //the nodes as being rendered in the Flow Canvas
   const { screenToFlowPosition, setViewport, getViewport, getNodesBounds, getIntersectingNodes, getNode } = useReactFlow();
   const { draggableType, draggableData, setDraggableData, setDraggableType} = useDnD(); //dragStartPosition, setDragStartPosition
+
+  // Refs so generateNode ([] deps) always reads current canvasID / userID
+  const canvasIDRef = useRef(canvasID);
+  const userIDRef = useRef(userID);
+  useEffect(() => { canvasIDRef.current = canvasID; }, [canvasID]);
+  useEffect(() => { userIDRef.current = userID; }, [userID]);
 
   const [attemptedQuickLoad, setattemptedQuickLoad] = useState(false);
 
@@ -48,31 +55,6 @@ const Flow = () => {
   const [ repeatedCreationOffset, setRepeatedCreationOffset] = useState(0);
 
 
-  //const location = useLocation();
-  const [searchParams] = useSearchParams();
-  //const userParam = searchParams.get('user');
-  const canvasParam = searchParams.get('canvas');
-
-  const checkCanvasParam = async (userParam: string | null, canvasParam: string | null) => {
-    if (!canvasParam){ //does the url requested canvas exist
-        return false;
-    }
-    else if (userParam && canvasParam && !canvasParam.includes(userParam)) { //is the url requested canvas formatted correctly
-      window.location.href = `/?userId=${userParam}&canvasId=${userParam}-${canvasParam}`;
-      return false;
-    }
-    else// check if it exists in the database
-    {
-        const response = await fetch(`${backend}/api/list-canvases/${userParam}`);
-        const data = await response.json();
-        if (!data.success || !data.canvases.includes(canvasParam)) { 
-            console.error(`${canvasParam} not found for the user ` + userParam + "in" + data.canvases);
-            return false;
-        }
-    }
-    //ok we're good
-    return true;
-  };
 
 
   const onNodeDrag = useCallback(
@@ -299,6 +281,8 @@ useOnViewportChange({
       data: {
       content: content,
       prompt: prompt,
+      imageWidth: 180,
+      imageHeight: 180,
       provenance: provenance,
       parentNodeId: parentNodeId,
       similarArtworks: similarArtworks,
@@ -425,39 +409,43 @@ useOnViewportChange({
       // let's generate a node... 
 
       try {
-        if (isValidImage){// the user has sent an image for tfext generation
-          //console.log(`Describing this image: ${prompt}`);
+        if (isValidImage){// the user has sent an image for text generation
           const response = await axios.post(`${backend}/api/generate-text`, {
-            imageUrl: prompt, // Send the imageUrl as part of the request body
+            imageUrl: prompt,
           });
 
           if (response.status === 200) {
             const updatedPosition = getNode(loadingNodeId)?.position;
             addTextScrapNode(response.data.text, "ai", updatedPosition, parentNodeId);
             deleteNodeById(loadingNodeId);
-          } // response error
-          else {
+            appendHistoryAction(makeHistoryAction({
+              canvasId: canvasIDRef.current,
+              userId: userIDRef.current,
+              actionType: "text_generated",
+              payload: { imageUrl: prompt, generatedText: response.data.text, parentNodeId },
+            }));
+          } else {
             console.error(`Text generation Error: ${response.status}`);
           }
         }
 
-        else{ // the user has sent a text prompt for generation
+        else{ // the user has sent a text prompt for image generation
           console.log(`Generating with prompt: ${prompt}`);
-          const formData = new FormData();
-          formData.append("prompt", prompt); // make the prompt into form data
-
-          // Make a POST request to the backend server 
           const response = await axios.post(`${backend}/api/generate-image`, {
-              prompt, // Send the prompt as part of the request body
+              prompt,
             });
-        
+
             if (response.status === 200) {
               const updatedPosition = getNode(loadingNodeId)?.position;
               addImageWithLookupNode(response.data.imageUrl, updatedPosition||loadingNode.position, prompt, "ai", parentNodeId, []);
               deleteNodeById(loadingNodeId);
-
-            } // response error
-            else {
+              appendHistoryAction(makeHistoryAction({
+                canvasId: canvasIDRef.current,
+                userId: userIDRef.current,
+                actionType: "image_generated",
+                payload: { prompt, imageUrl: response.data.imageUrl, parentNodeId },
+              }));
+            } else {
               console.error(`Image generation Error: ${response.status}`);
             }
           }
@@ -502,24 +490,19 @@ useOnViewportChange({
 
   useEffect(() => {
 
-    if (attemptedQuickLoad) return; //we've already tried loading
-
-    if (loginStatus === "logging in") return; //we are still logging in
+    if (attemptedQuickLoad) return;
+    if (loginStatus === "logging in") return;
 
     const fetchData = async () => {
-      if (loginStatus === "logged out") { //we are logged out; use the browser
-        console.log("USER IS LOGGED OUT")
-        setCanvasId("browser");
+      if (loginStatus === "logged out") {
+        console.log("USER IS LOGGED OUT");
         const browserCanvas = pullCanvasFromBrowser("browser");
         if (browserCanvas) {
-          console.log("Canvas loaded from browser storage!: ",  browserCanvas);
           const { nodes = [], edges = [], viewport = { x: 0, y: 0, zoom: 1 } } = browserCanvas;
           setNodes(nodes);
           setEdges(edges);
           setViewport(viewport);
         } else {
-          console.log("No canvas found in browser storage. Loading default canvas data...");
-          // Fetch the default canvas data from the public folder
           fetch("/default_canvas_data.json")
             .then((res) => res.json())
             .then((defaultCanvas) => {
@@ -531,68 +514,39 @@ useOnViewportChange({
             })
             .catch((err) => {
               console.error("Failed to load default canvas data:", err);
-              // fallback: create a single default node
               setNodes([]);
               setEdges([]);
               addTextScrapNode("your text here. click the pencil icon in the top right to edit. Right-Click, or use Alt+Click to generate new nodes.", "user", { x: 0, y: 0 });
               setViewport({ x: 0, y: 0, zoom: 1 });
               quickSaveToBrowser(canvasToObject(), "browser", "browserCanvas");
             });
-        }  setattemptedQuickLoad(true);
+        }
+        setattemptedQuickLoad(true);
         return;
       }
-      if (loginStatus === "logged in" && userID) { //were logged in!
-        // If a canvasParam exists in the URL
 
-        if (canvasParam) {
-          setCanvasId(canvasParam);
-          // Pull the canvas data from the API
-          pullCanvas(`${canvasParam}`).then((savedCanvas: { canvasData: ReactFlowJsonObject, canvasName: string, timestamp: string } | null) => {
-            if (savedCanvas !== null) {
-              console.log("URL requested canvas found in the database!");
-              console.log(savedCanvas);
-          
-              // Destructure and set canvas data
-              const { nodes = [], edges = [], viewport = { x: 0, y: 0, zoom: 1 } } = savedCanvas.canvasData;
-              
-              console.log ("flow has received: ", savedCanvas);
-              // Update state with canvas data
-              setNodes(nodes);
-              setEdges(edges);
-              setViewport(viewport);
-              setCanvasName(savedCanvas.canvasName);  // Make sure to use canvasName here
-              setLastSaved(savedCanvas.timestamp);
-              setattemptedQuickLoad(true);
-              return;
-            } else {
-              console.log("No canvas found for the given ID.");
-            }
-          });
-        }  // If no canvasParam or canvasParam didn't work, find a valid canvas param
-        else {
-          const response = await fetch(`${backend}/api/list-canvases/${userID}`);
-          const data = await response.json();
-      
-          if (data.success && data.canvases.length > 0) {
-            const lastCanvas = data.canvases[data.canvases.length - 1].canvasId;
-            console.log("Redirecting to the last canvas:", lastCanvas);
-      
-            // Redirect to the last canvas
-            setattemptedQuickLoad(true);
-            window.location.href = `/?user=${userID}&canvas=${lastCanvas}`;
-          } else if (data.success && data.canvases.length === 0) {
-            console.log("No canvases found, creating a new one.");
-            createNewCanvas(userID); // Trigger the function to create a new canvas
-          }
-      
-          setattemptedQuickLoad(true);
+      if (loginStatus === "logged in" && userID) {
+        // canvasID is always `${userID}-0` — pull it directly
+        const savedCanvas = await pullCanvas(canvasID);
+        if (savedCanvas) {
+          const { nodes = [], edges = [], viewport = { x: 0, y: 0, zoom: 1 } } = savedCanvas.canvasData;
+          setNodes(nodes);
+          setEdges(edges);
+          setViewport(viewport);
+          setCanvasName(savedCanvas.canvasName);
+          setLastSaved(savedCanvas.timestamp);
+        } else {
+          // First time this user loads — create the canvas row in the DB
+          console.log("No canvas found for user, creating one...");
+          await saveCanvas({ nodes: [], edges: [], viewport: { x: 0, y: 0, zoom: 1 } });
         }
-      }      
+        setattemptedQuickLoad(true);
+      }
     };
 
     fetchData();
 
-  }, [userID, loginStatus, attemptedQuickLoad, canvasParam, backend, checkCanvasParam, pullCanvas, setCanvasId, setNodes, setViewport, setCanvasName, setLastSaved, quickSaveToBrowser, canvasToObject, addTextScrapNode, createNewCanvas, pullCanvasFromBrowser]);
+  }, [userID, loginStatus, attemptedQuickLoad]);
 
 useEffect(() => {
   const interval = setInterval(() => {
@@ -609,10 +563,11 @@ useEffect(() => {
 
 return(
       <>
+      <WelcomeModal />
 
 
 
-            
+
       <div className="canvas-bg" style={{ width: '100%', height: '100%', position: 'relative' }}>
         <ReactFlow
           nodes={nodes}

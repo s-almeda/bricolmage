@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import Flow from "./pages/Flow";
 import About from "./pages/About";
 import Admin from "./pages/Admin";
+import Submission from "./pages/Submission";
 // import TestPage from "./discarded_components/TestPage";
 
 import { DnDProvider } from "./context/DnDContext";
@@ -12,12 +13,9 @@ import { AppProvider } from "./context/AppContext";
 import { NodeProvider } from "./context/NodeContext";
 import { useSearchParams } from "react-router-dom";
 
-//--- ONLY UNCOMMENT ONE OF THESE (depending on which backend server you're running.).... ---//
-// USE THIS LOCAL ONE for local development:
-//const backend_url = "http://localhost:3000";
-
-// TURN THIS ONLINE ONE back on before "npm build" + deploy to Vercel:
-const backend_url = "https://snailbunny.site";
+const backend_url = import.meta.env.DEV
+  ? "http://localhost:3000"
+  : "https://bricoleurs.snailbunny.site";
 
 function AppContent() {
   const [searchParams] = useSearchParams();
@@ -64,6 +62,7 @@ function AppContent() {
                   <Route path="/about" element={<About />} />
                   {/* <Route path="/test" element={<TestPage />} /> */}
                   <Route path="/admin" element={<Admin />} />
+                  <Route path="/submit" element={<Submission />} />
                   <Route
                     path="/"
                     element={

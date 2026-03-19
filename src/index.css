@@ -302,16 +302,288 @@ button:hover {
   padding: 0 1px;
 }
 
-.chunk--edited:hover {
-  background-color: var(--color-accent);
-}
-
-/* Foreign chunks (from another source node) are hoverable.
-   Background color is applied via inline style using the chunk's sourceColor.
-   No permanent visual treatment — only the hovered chunk gets a background (via React state). */
+/* Foreign chunks: background applied via inline style (sourceColor tinting) */
 .chunk--foreign {
   cursor: default;
-  transition: background-color 0.15s ease;
+}
+
+/* Drag states */
+.chunk--dragging {
+  opacity: 0.35;
+}
+
+.chunk--drag-over {
+  outline: 2px dashed rgba(80, 120, 80, 0.55);
+  outline-offset: 1px;
+}
+
+/* Chunk action toolbar — floats at top-right of the edit-mode node,
+   outside the scroll container so it's never clipped by overflow */
+.chunk-action-toolbar {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: flex;
+  gap: 1px;
+  background: rgba(245, 240, 234, 0.82);
+  border: 1px solid rgba(196, 168, 130, 0.7);
+  border-radius: 4px;
+  padding: 1px 2px;
+  z-index: 20;
+  backdrop-filter: blur(2px);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+.chunk-action-btn {
+  display: flex;
+  align-items: center;
+  padding: 2px;
+  cursor: pointer;
+  color: #6b5040;
+  border-radius: 3px;
+  line-height: 1;
+  user-select: none;
+  opacity: 0.55;
+  transition: opacity 0.1s ease, background 0.1s ease;
+}
+
+.chunk-action-btn:hover {
+  opacity: 1;
+  background: rgba(0, 0, 0, 0.07);
+}
+
+/* Gap zones between chunks — visible only in edit mode */
+.chunk-gap {
+  display: inline-block;
+  width: 7px;
+  height: 1em;
+  vertical-align: middle;
+  cursor: text;
+  border-radius: 2px;
+  background-color: rgba(80, 120, 80, 0.18);
+  opacity: 0;
+  transition: opacity 0.1s ease, background-color 0.1s ease;
+  margin: 0 1px;
+}
+
+.scrap-text--edit-mode .chunk-gap {
+  opacity: 1;
+}
+
+.scrap-text--edit-mode .chunk-gap:hover {
+  background-color: rgba(80, 120, 80, 0.45);
+}
+
+/* Insert-at-gap input */
+.chunk-insert-wrapper {
+  display: inline-block;
+  vertical-align: baseline;
+}
+
+.chunk-insert-input {
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(80, 120, 80, 0.5);
+  border-radius: 3px;
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  padding: 0 4px;
+  outline: none;
+  width: 80px;
+  color: #3a3028;
+}
+
+/* Edit mode — fixed size, washed-out texture, editor feel */
+.scrap-paper.edit-mode {
+  /* Wash out texture to near-white */
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.88), rgba(255, 255, 255, 0.88)),
+    var(--texture-url, none);
+  background-blend-mode: normal;
+  background-color: #ffffff;
+
+  /* Fixed editor dimensions */
+  min-width: 240px !important;
+  max-width: 240px !important;
+  min-height: 160px;
+
+  /* Positioning context for the chunk-action-toolbar */
+  position: relative;
+
+  /* Stronger, greener border */
+  outline: 2px solid rgba(80, 120, 80, 0.55);
+  box-shadow:
+    0 4px 14px rgba(0, 0, 0, 0.18),
+    0 0 0 3px rgba(80, 120, 80, 0.12);
+
+  /* No tilt in edit mode */
+  transform: none !important;
+}
+
+/* Scrollable wrapper — overflow lives here, not on <p>, so
+   the chunk-action-toolbar (sibling, outside this div) is never clipped */
+.scrap-text-scroll {
+  overflow-y: auto;
+  max-height: 190px;
+  min-height: 80px;
+}
+
+
+.edit-mode-save-btn {
+  background: rgba(80, 120, 80, 0.12);
+  border: 1px solid rgba(80, 120, 80, 0.4);
+  border-radius: 5px;
+  padding: 3px 14px;
+  font-size: 11px;
+  font-family: inherit;
+  color: #2d5a2d;
+  cursor: pointer;
+  letter-spacing: 0.02em;
+  transition: background 0.1s ease;
+}
+
+.edit-mode-save-btn:hover {
+  background: rgba(80, 120, 80, 0.22);
+}
+
+/* ============================================================
+   CHUNK PILLS (edit mode)
+   ============================================================ */
+
+.chunk-pill-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 2px 0 4px;
+  overflow-y: auto;
+  max-height: 200px;
+}
+
+.chunk-pill {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 5px;
+  padding: 3px 4px 3px 2px;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  cursor: default;
+  outline: none;
+}
+
+.chunk-pill:focus {
+  outline: 1px solid rgba(80, 120, 80, 0.45);
+}
+
+.chunk-pill--drag-over {
+  position: relative;
+}
+
+.chunk-pill--drag-over::before {
+  content: "";
+  position: absolute;
+  top: -3px;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: rgba(80, 120, 80, 0.7);
+  border-radius: 0;
+}
+
+.chunk-pill--dragging {
+  opacity: 0.35;
+}
+
+/* Insertion line at end of list */
+.chunk-pill-drop-end {
+  position: relative;
+}
+
+.chunk-pill-drop-end::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: rgba(80, 120, 80, 0.7);
+  border-radius: 0;
+}
+
+.chunk-pill-grip {
+  flex-shrink: 0;
+  color: #a08060;
+  cursor: grab;
+  opacity: 0.6;
+  display: flex;
+  align-items: center;
+}
+
+.chunk-pill-text {
+  flex: 1;
+  font-size: 12px;
+  color: #3a3028;
+  line-height: 1.4;
+  word-break: break-word;
+  cursor: text;
+}
+
+.chunk-pill-textarea {
+  flex: 1;
+  font-family: inherit;
+  font-size: 12px;
+  color: #3a3028;
+  line-height: 1.4;
+  background: rgba(255, 255, 255, 0.7);
+  border: none;
+  border-bottom: 1px solid rgba(80, 120, 80, 0.4);
+  outline: none;
+  resize: none;
+  padding: 0;
+  width: 100%;
+}
+
+.chunk-pill-delete {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  padding: 2px;
+  cursor: pointer;
+  color: #6b5040;
+  border-radius: 3px;
+  opacity: 0.45;
+  transition: opacity 0.1s ease;
+}
+
+.chunk-pill-delete:hover {
+  opacity: 1;
+  background: rgba(0, 0, 0, 0.07);
+}
+
+.chunk-pill-add {
+  background: rgba(80, 120, 80, 0.08) !important;
+  border: 1px dashed rgba(80, 120, 80, 0.4) !important;
+  border-radius: 4px;
+  padding: 2px 10px !important;
+  font-size: 11px !important;
+  color: #2d5a2d !important;
+  cursor: pointer;
+  letter-spacing: 0.02em;
+  transition: background 0.1s ease;
+}
+
+.chunk-pill-add:hover {
+  background: rgba(80, 120, 80, 0.16) !important;
+}
+
+/* Edit mode footer: pill-add + Done side by side */
+.edit-mode-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  padding-top: 6px;
+  margin-top: 2px;
+  border-top: 1px solid rgba(196, 168, 130, 0.35);
 }
 
 /* Edge highlight color is set via JS (edge.style.stroke = sourceColor).
@@ -336,7 +608,8 @@ button:hover {
   transition: transform 0.1s ease-out, box-shadow 0.1s ease;
   cursor: grab;
   min-width: 120px;
-  max-width: 260px;
+  min-height: 120px;
+  max-width: none;
 }
 
 .image-scrap-paper.askew {
@@ -354,9 +627,10 @@ button:hover {
 }
 
 .image-scrap-content {
-  max-width: 240px;
-  max-height: 240px;
+  width: 100%;
+  height: 100%;
   display: block;
+  object-fit: contain;
   user-select: none;
   -webkit-user-drag: none;
   pointer-events: none;

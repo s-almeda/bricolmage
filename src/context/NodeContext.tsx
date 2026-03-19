@@ -377,6 +377,8 @@ export const NodeProvider: React.FC<{ children: React.ReactNode }> = ({ children
           nodeId: node.id,
           nodeType: node.type,
           position: node.position,
+          provenance: (node.data as Record<string, unknown>)?.provenance ?? 'manual',
+          content: (node.data as Record<string, unknown>)?.content,
         });
       }
     });

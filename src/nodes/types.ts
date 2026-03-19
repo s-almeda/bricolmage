@@ -35,6 +35,8 @@ export type TextScrapData = ScrapNodeData & {
 /** Image scrap node data */
 export type ImageScrapData = ScrapNodeData & {
   prompt?: string;
+  imageWidth?: number;
+  imageHeight?: number;
   intersections?: Array<{ id: string; position: { x: number; y: number }; content: string; }>;
   similarArtworks?: Artwork[];
   provenance?: "history" | "user" | "ai";

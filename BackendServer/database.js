@@ -3,6 +3,8 @@ sets up the...:
 the user database (list of users and their sidebar clippings)
 canvas database (list of canvas names/ids)
 and version history database (timestamped versions of each canvas, with json blob of the canvas data at that time)
+action_events and node_ledger (research: full action log synced from frontend IndexedDB)
+submissions (character collection submissions from study participants)
 */
 import sqlite3 from "sqlite3";
 import { open } from "sqlite";
@@ -16,7 +18,7 @@ const __dirname = path.dirname(__filename);
 const defaultCanvasDataPath = path.join(__dirname, 'default_canvas_data.json');
 const defaultCanvasData = JSON.parse(fs.readFileSync(defaultCanvasDataPath, 'utf-8'));
 const dbPromise = open({
-  filename: "./database.db",
+  filename: process.env.DB_FILE || "./database.db",
   driver: sqlite3.Database,
 });
 
@@ -48,6 +50,46 @@ const dbPromise = open({
       timestamp TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
       jsonBlob TEXT NOT NULL, -- JSON blob of the canvas at that point in time
       FOREIGN KEY (canvasId) REFERENCES canvases(canvasId) ON DELETE CASCADE
+    )
+  `);
+
+  // Create action_events table (research: user action log synced from frontend)
+  await db.exec(`
+    CREATE TABLE IF NOT EXISTS action_events (
+      eventId    TEXT PRIMARY KEY,
+      canvasId   TEXT NOT NULL,
+      userId     TEXT,
+      actionType TEXT NOT NULL,
+      timestamp  TEXT NOT NULL,
+      payload    TEXT NOT NULL,
+      FOREIGN KEY (canvasId) REFERENCES canvases(canvasId) ON DELETE CASCADE
+    )
+  `);
+
+  // Create node_ledger table (research: node snapshots and tombstones)
+  await db.exec(`
+    CREATE TABLE IF NOT EXISTS node_ledger (
+      recordId  TEXT PRIMARY KEY,
+      canvasId  TEXT NOT NULL,
+      nodeId    TEXT NOT NULL,
+      timestamp TEXT NOT NULL,
+      kind      TEXT NOT NULL,
+      snapshot  TEXT,
+      FOREIGN KEY (canvasId) REFERENCES canvases(canvasId) ON DELETE CASCADE
+    )
+  `);
+
+  // Create submissions table (character collection submissions from study participants)
+  await db.exec(`
+    CREATE TABLE IF NOT EXISTS submissions (
+      submissionId    TEXT PRIMARY KEY,
+      userId          TEXT NOT NULL,
+      canvasId        TEXT,
+      timestamp       TEXT NOT NULL,
+      collectionTitle TEXT NOT NULL,
+      collectionInfo  TEXT,
+      characters      TEXT NOT NULL,
+      FOREIGN KEY (userId) REFERENCES users(userId)
     )
   `);
 

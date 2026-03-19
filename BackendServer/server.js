@@ -33,7 +33,7 @@ const replicate = replicateToken
 // ------------------------------------------------ //
 
 const app = express();
-const port = 3000;
+const port = process.env.PORT || 3000;
 
 const corsOptions = {
   origin: ["https://arti-factor.vercel.app", "http://localhost:5173"],
@@ -864,6 +864,356 @@ app.get("/api/get-version/:versionID", async (req, res) => {
   
   
 
+
+
+// --------- RESEARCH: Action history sync from frontend IndexedDB ---------- //
+
+app.post("/api/sync-history/:canvasID", async (req, res) => {
+  const { canvasID } = req.params;
+  const { actions = [], nodeLedger = [] } = req.body;
+
+  try {
+    const db = await dbPromise;
+
+    let newActions = 0;
+    for (const event of actions) {
+      const result = await db.run(
+        `INSERT OR IGNORE INTO action_events (eventId, canvasId, userId, actionType, timestamp, payload)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [event.eventId, event.canvasId ?? canvasID, event.userId ?? null, event.actionType, event.timestamp, JSON.stringify(event.payload)]
+      );
+      if (result.changes > 0) newActions++;
+    }
+
+    let newLedgerRecords = 0;
+    for (const record of nodeLedger) {
+      const result = await db.run(
+        `INSERT OR IGNORE INTO node_ledger (recordId, canvasId, nodeId, timestamp, kind, snapshot)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [record.recordId, record.canvasId ?? canvasID, record.nodeId, record.timestamp, record.kind, record.snapshot ? JSON.stringify(record.snapshot) : null]
+      );
+      if (result.changes > 0) newLedgerRecords++;
+    }
+
+    res.json({ success: true, newActions, newLedgerRecords });
+  } catch (error) {
+    console.error("Error syncing history:", error);
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+
+// --------- RESEARCH: Collection submission form ---------- //
+
+app.post("/api/submit-collection", async (req, res) => {
+  const { userId, canvasId, collectionTitle, collectionInfo, characters } = req.body;
+
+  if (!userId || !collectionTitle || !Array.isArray(characters)) {
+    return res.status(400).json({ error: "Missing required fields: userId, collectionTitle, characters" });
+  }
+
+  try {
+    const db = await dbPromise;
+    const submissionId = `${userId}-submission-${Date.now()}`;
+    const timestamp = new Date().toISOString();
+
+    await db.run(
+      `INSERT INTO submissions (submissionId, userId, canvasId, timestamp, collectionTitle, collectionInfo, characters)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [submissionId, userId, canvasId ?? null, timestamp, collectionTitle, collectionInfo ?? null, JSON.stringify(characters)]
+    );
+
+    logToFile(`Submission from user ${userId}: "${collectionTitle}" with ${characters.length} character(s)`);
+    res.json({ success: true, submissionId });
+  } catch (error) {
+    console.error("Error saving submission:", error);
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+
+// --------- RESEARCH: Researcher-facing data viewer ---------- //
+
+app.get("/api/research/overview", async (_req, res) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  try {
+    const db = await dbPromise;
+
+    const users = await db.all(`SELECT userId FROM users`);
+    const usersWithStats = await Promise.all(users.map(async (user) => {
+      const canvases = await db.all(`SELECT canvasId FROM canvases WHERE userId = ?`, [user.userId]);
+      const canvasIds = canvases.map(c => c.canvasId);
+      let actionCount = 0;
+      let lastActive = null;
+      for (const canvasId of canvasIds) {
+        const count = await db.get(`SELECT COUNT(*) as c FROM action_events WHERE canvasId = ?`, [canvasId]);
+        actionCount += count.c;
+        const latest = await db.get(`SELECT MAX(timestamp) as t FROM action_events WHERE canvasId = ?`, [canvasId]);
+        if (latest.t && (!lastActive || latest.t > lastActive)) lastActive = latest.t;
+      }
+      return { userId: user.userId, canvasCount: canvases.length, actionCount, lastActive, canvasIds };
+    }));
+
+    const submissions = await db.all(`SELECT submissionId, userId, canvasId, timestamp, collectionTitle, characters FROM submissions ORDER BY timestamp DESC LIMIT 20`);
+
+    let html = `<html><head><style>
+      body { font-family: monospace; padding: 24px; background: #f9f6f0; }
+      h1 { color: #333; } h2 { color: #555; margin-top: 32px; }
+      table { border-collapse: collapse; width: 100%; margin-bottom: 24px; }
+      th, td { border: 1px solid #ccc; padding: 8px 12px; text-align: left; }
+      th { background: #eee; }
+      a { color: #885500; }
+    </style></head><body>`;
+    html += `<h1>BricolMage Research Overview</h1>`;
+    html += `<p>Generated: ${new Date().toISOString()}</p>`;
+
+    html += `<h2>Users & Action Counts</h2>`;
+    html += `<table><tr><th>User</th><th>Canvases</th><th>Actions Logged</th><th>Last Active</th><th>Links</th></tr>`;
+    for (const u of usersWithStats) {
+      const canvasLinks = u.canvasIds.map(id =>
+        `<a href="/api/research/actions/${id}">${id}</a>`
+      ).join(', ');
+      html += `<tr><td>${u.userId}</td><td>${u.canvasCount}</td><td>${u.actionCount}</td><td>${u.lastActive ?? '—'}</td><td>${canvasLinks}</td></tr>`;
+    }
+    html += `</table>`;
+
+    html += `<h2>Recent Submissions (last 20)</h2>`;
+    html += `<table><tr><th>ID</th><th>User</th><th>Canvas</th><th>Title</th><th>Characters</th><th>Timestamp</th></tr>`;
+    for (const s of submissions) {
+      const charCount = JSON.parse(s.characters).length;
+      html += `<tr><td><a href="/api/research/submissions/${s.submissionId}">${s.submissionId}</a></td><td>${s.userId}</td><td>${s.canvasId ?? '—'}</td><td>${s.collectionTitle}</td><td>${charCount}</td><td>${s.timestamp}</td></tr>`;
+    }
+    html += `</table>`;
+
+    html += `<p><a href="/api/research/submissions">View all submissions</a></p>`;
+    html += `</body></html>`;
+    res.send(html);
+  } catch (error) {
+    console.error("Error generating research overview:", error);
+    res.status(500).send("Error generating overview");
+  }
+});
+
+
+app.get("/api/research/actions/:canvasID", async (req, res) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  const { canvasID } = req.params;
+  const { format } = req.query;
+
+  try {
+    const db = await dbPromise;
+    const events = await db.all(
+      `SELECT * FROM action_events WHERE canvasId = ? ORDER BY timestamp ASC`,
+      [canvasID]
+    );
+
+    const parsed = events.map(e => ({ ...e, payload: JSON.parse(e.payload) }));
+
+    if (format === 'json') {
+      return res.json({ canvasId: canvasID, actions: parsed });
+    }
+
+    const CATEGORIES = {
+      image_generated:       { label: "Image generation (prompt → image)", color: "#2255aa" },
+      text_generated:        { label: "Text generation (image → text)",    color: "#228855" },
+      nodes_merged:          { label: "Merges",                            color: "#885500" },
+      chunk_text_edited:     { label: "Text edits",                        color: "#aa4400" },
+      node_created:          { label: "Node created",                      color: "#555" },
+      node_deleted:          { label: "Node deleted",                      color: "#555" },
+      edge_created:          { label: "Edge created",                      color: "#555" },
+      nodes_deleted_rewired: { label: "Nodes deleted + rewired",           color: "#555" },
+      viewport_changed:      { label: "Viewport changes",                  color: "#aaa" },
+    };
+
+    const allTypes = [...new Set(parsed.map(e => e.actionType))];
+    // include any types not in CATEGORIES (future-proofing)
+    const extraTypes = allTypes.filter(t => !CATEGORIES[t]);
+
+    const eventsJson = JSON.stringify(parsed).replace(/</g, '\\u003c');
+
+    let html = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+      body { font-family: monospace; padding: 24px; background: #f9f6f0; }
+      h1 { color: #333; }
+      #controls { background: #fff; border: 1px solid #ddd; border-radius: 6px; padding: 16px 20px; margin-bottom: 20px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+      .cb-label { display: flex; align-items: center; gap: 5px; cursor: pointer; font-size: 13px; user-select: none; }
+      .cb-label input { cursor: pointer; }
+      #stats { color: #888; font-size: 13px; margin-bottom: 12px; }
+      details { margin: 6px 0; }
+      summary { cursor: pointer; padding: 4px 8px; background: #eee; border-radius: 4px; display: flex; gap: 8px; align-items: baseline; }
+      .action-type { font-weight: bold; }
+      .ts { color: #999; font-size: 11px; }
+      pre { background: #fff; border: 1px solid #ddd; padding: 12px; border-radius: 4px; overflow: auto; margin: 4px 0 0 0; }
+      #download-btn { margin-left: auto; padding: 6px 16px; background: #3a2a1a; color: #fff; border: none; border-radius: 4px; cursor: pointer; font-family: monospace; font-size: 13px; }
+      #download-btn:hover { background: #885500; }
+      .divider { width: 1px; background: #ddd; align-self: stretch; margin: 0 4px; }
+    </style></head><body>`;
+
+    html += `<h1>Action Log: ${canvasID}</h1>`;
+    html += `<div id="controls">`;
+
+    // "All" toggle
+    html += `<label class="cb-label"><input type="checkbox" id="cb-all" checked onchange="toggleAll(this)"> <strong>All</strong></label>`;
+    html += `<div class="divider"></div>`;
+
+    for (const [type, meta] of Object.entries(CATEGORIES)) {
+      const count = parsed.filter(e => e.actionType === type).length;
+      if (count === 0) continue;
+      html += `<label class="cb-label"><input type="checkbox" class="cb-type" data-type="${type}" checked onchange="applyFilters()"> <span style="color:${meta.color}">${meta.label}</span> <span style="color:#bbb">(${count})</span></label>`;
+    }
+    for (const type of extraTypes) {
+      const count = parsed.filter(e => e.actionType === type).length;
+      html += `<label class="cb-label"><input type="checkbox" class="cb-type" data-type="${type}" checked onchange="applyFilters()"> <span>${type}</span> <span style="color:#bbb">(${count})</span></label>`;
+    }
+
+    html += `<button id="download-btn" onclick="downloadFiltered()">⬇ Download filtered JSON</button>`;
+    html += `</div>`;
+    html += `<div id="stats"></div>`;
+    html += `<div id="event-list"></div>`;
+
+    html += `<script>
+const ALL_EVENTS = ${eventsJson};
+const COLORS = ${JSON.stringify(Object.fromEntries(Object.entries(CATEGORIES).map(([k,v]) => [k, v.color])))};
+
+function getCheckedTypes() {
+  return [...document.querySelectorAll('.cb-type:checked')].map(el => el.dataset.type);
+}
+
+function applyFilters() {
+  const checked = new Set(getCheckedTypes());
+  const filtered = ALL_EVENTS.filter(e => checked.has(e.actionType));
+
+  // Update "All" checkbox state
+  const allCbs = document.querySelectorAll('.cb-type');
+  const allChecked = [...allCbs].every(cb => cb.checked);
+  document.getElementById('cb-all').checked = allChecked;
+  document.getElementById('cb-all').indeterminate = !allChecked && [...allCbs].some(cb => cb.checked);
+
+  document.getElementById('stats').textContent = filtered.length + ' of ' + ALL_EVENTS.length + ' events shown';
+
+  const list = document.getElementById('event-list');
+  list.innerHTML = filtered.map(e => {
+    const color = COLORS[e.actionType] || '#555';
+    return '<details><summary><span class="ts">' + e.timestamp + '</span> — <span class="action-type" style="color:' + color + '">' + e.actionType + '</span> <span style="color:#aaa">(user: ' + (e.userId || '—') + ')</span></summary><pre>' + JSON.stringify(e.payload, null, 2).replace(/&/g,'&amp;').replace(/</g,'&lt;') + '</pre></details>';
+  }).join('');
+}
+
+function toggleAll(cb) {
+  document.querySelectorAll('.cb-type').forEach(el => el.checked = cb.checked);
+  applyFilters();
+}
+
+function downloadFiltered() {
+  const checked = new Set(getCheckedTypes());
+  const filtered = ALL_EVENTS.filter(e => checked.has(e.actionType));
+  const blob = new Blob([JSON.stringify({ canvasId: '${canvasID}', exportedAt: new Date().toISOString(), actions: filtered }, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = '${canvasID}-actions-' + new Date().toISOString().slice(0,10) + '.json';
+  a.click();
+}
+
+applyFilters();
+</script></body></html>`;
+    res.send(html);
+  } catch (error) {
+    console.error("Error fetching actions:", error);
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+
+app.get("/api/research/bundle/:canvasID", async (req, res) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  const { canvasID } = req.params;
+
+  try {
+    const db = await dbPromise;
+    const actions = await db.all(
+      `SELECT * FROM action_events WHERE canvasId = ? ORDER BY timestamp ASC`,
+      [canvasID]
+    );
+    const nodeLedger = await db.all(
+      `SELECT * FROM node_ledger WHERE canvasId = ? ORDER BY timestamp ASC`,
+      [canvasID]
+    );
+
+    const bundle = {
+      schemaVersion: 1,
+      exportedAt: new Date().toISOString(),
+      canvasId: canvasID,
+      actions: actions.map(e => ({ ...e, payload: JSON.parse(e.payload) })),
+      nodeLedger: nodeLedger.map(r => ({ ...r, snapshot: r.snapshot ? JSON.parse(r.snapshot) : undefined })),
+      checkpoints: []
+    };
+
+    res.json(bundle);
+  } catch (error) {
+    console.error("Error exporting bundle:", error);
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+
+app.get("/api/research/submissions", async (_req, res) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  try {
+    const db = await dbPromise;
+    const submissions = await db.all(`SELECT * FROM submissions ORDER BY timestamp DESC`);
+
+    let html = `<html><head><style>
+      body { font-family: monospace; padding: 24px; background: #f9f6f0; }
+      h1 { color: #333; } details { margin: 12px 0; }
+      summary { cursor: pointer; padding: 4px 8px; background: #eee; border-radius: 4px; font-weight: bold; }
+      .character { border: 1px solid #ccc; border-radius: 6px; padding: 12px; margin: 8px 0; background: #fff; }
+      img { max-width: 200px; border-radius: 4px; display: block; margin-bottom: 8px; }
+      table { border-collapse: collapse; } td { padding: 2px 8px; vertical-align: top; }
+    </style></head><body>`;
+    html += `<h1>Study Submissions (${submissions.length})</h1>`;
+    html += `<p><a href="/api/research/overview">← Overview</a></p>`;
+
+    for (const s of submissions) {
+      const characters = JSON.parse(s.characters);
+      html += `<details><summary>${s.timestamp} — ${s.collectionTitle} (${s.userId}, ${characters.length} char)</summary>`;
+      html += `<p><strong>User:</strong> ${s.userId} &nbsp;|&nbsp; <strong>Canvas:</strong> ${s.canvasId ?? '—'} &nbsp;|&nbsp; <strong>Submission ID:</strong> ${s.submissionId}</p>`;
+      if (s.collectionInfo) html += `<p><strong>Collection Info:</strong> ${s.collectionInfo}</p>`;
+      for (const char of characters) {
+        html += `<div class="character">`;
+        if (char.image) html += `<img src="${char.image}" alt="${char.name}" />`;
+        html += `<strong>${char.name || '(unnamed)'}</strong><br/>`;
+        if (char.description) html += `<p>${char.description}</p>`;
+        if (char.fields?.length) {
+          html += `<table>`;
+          for (const f of char.fields) {
+            html += `<tr><td><em>${f.key}</em></td><td>${f.value}</td></tr>`;
+          }
+          html += `</table>`;
+        }
+        html += `</div>`;
+      }
+      html += `</details>`;
+    }
+
+    html += `</body></html>`;
+    res.send(html);
+  } catch (error) {
+    console.error("Error fetching submissions:", error);
+    res.status(500).send("Error fetching submissions");
+  }
+});
+
+app.get("/api/research/submissions/:submissionID", async (req, res) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  const { submissionID } = req.params;
+  try {
+    const db = await dbPromise;
+    const s = await db.get(`SELECT * FROM submissions WHERE submissionId = ?`, [submissionID]);
+    if (!s) return res.status(404).json({ error: "Submission not found" });
+    res.json({ ...s, characters: JSON.parse(s.characters) });
+  } catch (error) {
+    console.error("Error fetching submission:", error);
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
 
 
 app.listen(port, () => {

@@ -1,4 +1,4 @@
-import { Handle, NodeToolbar, Position, useReactFlow } from "@xyflow/react";
+import { Handle, NodeResizer, NodeToolbar, Position, useReactFlow } from "@xyflow/react";
 import type { NodeProps } from "@xyflow/react";
 import type { AppNode, ImageScrapData } from "./types";
 import { useEffect, useRef, useState } from "react";
@@ -7,6 +7,12 @@ import { useNodeContext } from "../context/NodeContext";
 
 const DRAG_SENSITIVITY = 0.6;
 const MAX_DRAG_TILT = 8;
+const DEFAULT_IMAGE_WIDTH = 180;
+const DEFAULT_IMAGE_HEIGHT = 180;
+const MIN_IMAGE_WIDTH = 120;
+const MIN_IMAGE_HEIGHT = 120;
+const MAX_IMAGE_WIDTH = 420;
+const MAX_IMAGE_HEIGHT = 420;
 const MERGEABLE_NODE_TYPES = new Set(["text", "image", "textwithkeywords", "imagewithlookup"]);
 
 function clamp(val: number, min: number, max: number) {
@@ -52,7 +58,7 @@ export const ImageScrapNode = ({
   dragging,
   positionAbsoluteX,
 }: NodeProps<AppNode<ImageScrapData>>) => {
-  const { getNodes, getNode, getIntersectingNodes } = useReactFlow();
+  const { getNodes, getNode, getIntersectingNodes, setNodes } = useReactFlow();
   const { mergeNodes } = useNodeContext();
   const [isAskew, setIsAskew] = useState(true);
   const [dragTilt, setDragTilt] = useState(0);
@@ -102,6 +108,25 @@ export const ImageScrapNode = ({
   }, [positionAbsoluteX, dragging]);
 
   const totalRotation = (isAskew ? askewAngle.current : 0) + dragTilt;
+  const nodeWidth = data.imageWidth ?? DEFAULT_IMAGE_WIDTH;
+  const nodeHeight = data.imageHeight ?? DEFAULT_IMAGE_HEIGHT;
+
+  const handleResizeEnd = (_event: unknown, params: { width: number; height: number }) => {
+    setNodes((currentNodes) =>
+      currentNodes.map((node) =>
+        node.id === id
+          ? {
+              ...node,
+              data: {
+                ...node.data,
+                imageWidth: Math.round(params.width),
+                imageHeight: Math.round(params.height),
+              },
+            }
+          : node
+      )
+    );
+  };
 
   return (
     <>
@@ -145,9 +170,20 @@ export const ImageScrapNode = ({
         ].filter(Boolean).join(" ")}
         style={{
           transform: `rotate(${totalRotation}deg)`,
+          width: `${nodeWidth}px`,
+          height: `${nodeHeight}px`,
         }}
         onClick={() => setIsAskew(false)}
       >
+        <NodeResizer
+          isVisible={selected}
+          minWidth={MIN_IMAGE_WIDTH}
+          minHeight={MIN_IMAGE_HEIGHT}
+          maxWidth={MAX_IMAGE_WIDTH}
+          maxHeight={MAX_IMAGE_HEIGHT}
+          onResizeEnd={handleResizeEnd}
+          keepAspectRatio={false}
+        />
         <Handle type="target" position={Position.Top} className="scrap-handle" />
       {data.content ? (
         <img

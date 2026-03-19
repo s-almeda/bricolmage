@@ -19,7 +19,6 @@ export const AppProvider: React.FC<{ backend: string; condition: string; childre
     const [attemptedQuickLogin, setAttemptedQuickLogin] = useState(false);
     const [searchParams] = useSearchParams();
     const userParam = searchParams.get('user');
-    const canvasParam = searchParams.get('canvas');
 
 
     const admins = ["shm", "elaine", "ethan", "sophia", "bob"];
@@ -55,9 +54,7 @@ export const AppProvider: React.FC<{ backend: string; condition: string; childre
         if (!userParam) {
             const newUrl = new URL(window.location.href);
             newUrl.searchParams.set('user', enteredUserID);
-            if (canvasParam) {
-                newUrl.searchParams.set('canvas', canvasParam);
-            }
+
             window.location.href = newUrl.toString();
             return;
         }
@@ -78,11 +75,11 @@ export const AppProvider: React.FC<{ backend: string; condition: string; childre
                     
                 
                 } else {
-                    console.error(`User does not exist: ${userParam}`);
-                    //setLoginStatus("logged out");
-                    const newUrl = new URL(window.location.href);
-                    newUrl.searchParams.delete('user');
-                    window.location.href = newUrl.toString();
+                    console.log(`User ${userParam} not found — auto-registering...`);
+                    await addUser(userParam, "");
+                    setUserID(userParam);
+                    localStorage.setItem("last_userID", userParam);
+                    setLoginStatus("logged in");
                 }
             } else {
                 console.error(`Error fetching users: ${data.error}`);
@@ -120,7 +117,7 @@ export const AppProvider: React.FC<{ backend: string; condition: string; childre
         setAttemptedQuickLogin(true);
 
         console.log(`Connecting to ${backend.includes("local") ? "local" : backend} backend`);
-    }, [backend, userID, userParam, canvasParam]);
+    }, [backend, userID, userParam]);
 
     return (
         <AppContext.Provider value={{ backend, userID, loginStatus, handleUserLogin, addUser, admins, condition }}>

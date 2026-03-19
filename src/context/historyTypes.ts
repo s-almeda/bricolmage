@@ -8,6 +8,8 @@ export type HistoryActionType =
   | "nodes_deleted_rewired"
   | "chunk_text_edited"
   | "viewport_changed"
+  | "image_generated"
+  | "text_generated"
   | "custom";
 
 export type HistoryActionEvent = {

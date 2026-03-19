@@ -2,16 +2,14 @@ import { createContext, useContext, useState, useCallback } from "react";
 import axios from "axios";
 import { useAppContext } from "./AppContext";
 import { type ReactFlowJsonObject } from "@xyflow/react";
+import { exportHistoryBundle } from "../utils/historyStore";
 
 
 interface CanvasContextType {
   canvasID: string;
-  setCanvasId: (canvasID: string) => void;
   canvasName: string;
   setCanvasName: (canvasName: string) => void;
   saveCanvas: (canvasData: ReactFlowJsonObject, canvasIDToSave?: string, canvasNameToSave?: string) => void;
-  deleteCanvas: (canvasID: string) => void;
-  createNewCanvas: (userID: string) => void;
   pullCanvas: (canvasID: string) => Promise<{ canvasData: ReactFlowJsonObject, canvasName: string, timestamp: string } | null>;
   quickSaveToBrowser: (canvasData: ReactFlowJsonObject, targetCanvasID?: string, targetCanvasName?: string) => void;
   pullCanvasFromBrowser: (canvasID: string) => ReactFlowJsonObject | null;
@@ -26,11 +24,9 @@ export const CanvasProvider = ({ children }: { children: React.ReactNode }) => {
   // const [searchParams] = useSearchParams();
   // const { setNodes } = useNodeContext();
 
-  const [canvasID, setCanvasId] = useState<string>(`new-canvas`);
+  const canvasID = userID ? `${userID}-0` : "browser";
   const [canvasName, setCanvasName] = useState<string>("Untitled");
   const [lastSaved, setLastSaved] = useState<string>("Never");
-
-  
 
   const quickSaveToBrowser = useCallback((canvasData: ReactFlowJsonObject, targetCanvasID?: string, targetCanvasName?: string) => {
     const idToSave = targetCanvasID || canvasID;
@@ -117,48 +113,23 @@ export const CanvasProvider = ({ children }: { children: React.ReactNode }) => {
       });
       setLastSaved(timestamp);
       console.log("saved canvas:", canvasIDToSave, canvasNameToSave, " at ", timestamp);
+
+      // Fire-and-forget: sync local IndexedDB action history to backend
+      exportHistoryBundle(canvasIDToSave).then(bundle => {
+        axios.post(`${backend}/api/sync-history/${canvasIDToSave}`, {
+          actions: bundle.actions,
+          nodeLedger: bundle.nodeLedger,
+        }).catch(err => console.warn("History sync failed (non-critical):", err));
+      }).catch(err => console.warn("History export failed (non-critical):", err));
+
     } catch (error) {
       console.error("Error saving canvas:", error);
     }
   }, [backend, userID, canvasID, canvasName, loginStatus]);
 
-  const createNewCanvas = useCallback(async (userID: string) => {
-    if (loginStatus != "logged in"){
-      console.error("You have to log in before you can create a new canvas. You are currently... ", loginStatus);
-      return;
-    }
-    const response = await fetch(`${backend}/api/next-canvas-id/${userID}`);
-    const data = await response.json();
-    if (!data.success) {
-      console.error("Error fetching next canvas ID.");
-      return;
-    }
-    console.log("received next canvas ID:", data.nextCanvasId, " calling save canvas on the new canvas");
-    await saveCanvas({ nodes: [], edges: [], viewport: { x: 0, y: 0, zoom: 1 }}, `${data.nextCanvasId}`, "Untitled");
-    console.log("redirecting to new canvas: " + data.nextCanvasId);
-    window.location.href = `/?user=${userID}&canvas=${data.nextCanvasId}`;
-  },[loginStatus]);
-
-  const deleteCanvas = useCallback(async (canvasIDToDelete: string) => {
-    if (!userID || userID === "default") {
-      console.error("You aren't logged in.");
-      return;
-    }
-
-    try {
-      const response = await axios.delete(`${backend}/api/delete-canvas/${userID}/${canvasIDToDelete}`);
-      if (response.status === 200 && response.data.success) {
-        console.log(`Canvas ${canvasIDToDelete} deleted successfully for user ${userID}.`);
-      } else {
-        console.error("Error deleting canvas:", response.data.error);
-      }
-    } catch (error) {
-      console.error("Error deleting canvas:", error);
-    }
-  }, [userID, backend]);
 
   return (
-    <CanvasContext.Provider value={{ canvasID, setCanvasId, canvasName, setCanvasName, saveCanvas, deleteCanvas, createNewCanvas, pullCanvas, quickSaveToBrowser, pullCanvasFromBrowser, lastSaved, setLastSaved }}>
+    <CanvasContext.Provider value={{ canvasID, canvasName, setCanvasName, saveCanvas, pullCanvas, quickSaveToBrowser, pullCanvasFromBrowser, lastSaved, setLastSaved }}>
       {children}
     </CanvasContext.Provider>
   );
