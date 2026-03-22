@@ -36,7 +36,7 @@ const app = express();
 const port = process.env.PORT || 3000;
 
 const corsOptions = {
-  origin: ["https://arti-factor.vercel.app", "https://bricol-mage.vercel.app", "http://localhost:5173"],
+  origin: ["https://arti-factor.vercel.app", "https://bricolmage.vercel.app", "http://localhost:5173"],
   methods: ["GET", "HEAD", "PUT", "PATCH", "POST", "DELETE", "OPTIONS"],
   allowedHeaders: ["Content-Type", "Authorization"],
 };
