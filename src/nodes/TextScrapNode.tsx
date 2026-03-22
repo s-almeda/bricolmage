@@ -92,7 +92,7 @@ export const TextScrapNode = ({
   positionAbsoluteX,
   positionAbsoluteY,
 }: NodeProps<AppNode<TextScrapData>>) => {
-  const { setEdges, addNodes, setNodes, getNodes, getNode, getIntersectingNodes, screenToFlowPosition } = useReactFlow();
+  const { setEdges, addNodes, setNodes, getNodes, getNode, getIntersectingNodes, screenToFlowPosition, fitView, getViewport } = useReactFlow();
   const { selectedChunk, setSelectedChunk, mergeNodes, logChunkEditAction, appendNodeSnapshotToLedger } = useNodeContext();
   const { setDraggableType } = useDnD();
 
@@ -619,9 +619,17 @@ export const TextScrapNode = ({
                 <Fragment key={chunk.id}>
                   <span
                     className={["chunk", isForeign ? "chunk--foreign" : "", chunk.modified ? "chunk--edited" : ""].filter(Boolean).join(" ")}
-                    style={{ backgroundColor: hexToRgba(baseColor, bgAlpha), transition: "background-color 0.15s ease" }}
+                    style={{ backgroundColor: hexToRgba(baseColor, bgAlpha), transition: "background-color 0.15s ease", cursor: isForeign ? "pointer" : "default" }}
                     onMouseEnter={() => { setHoveredChunkId(chunk.id); handleChunkEnter(chunk); }}
                     onMouseLeave={() => { setHoveredChunkId(null); handleChunkLeave(chunk); }}
+                    onClick={e => {
+                      if (!isForeign) return;
+                      e.stopPropagation();
+                      const parentNode = getNode(chunk.parentNodeId);
+                      if (!parentNode) return;
+                      setNodes(nds => nds.map(n => ({ ...n, selected: n.id === chunk.parentNodeId })));
+                      fitView({ nodes: [{ id: chunk.parentNodeId }], duration: 400, padding: 0.5, maxZoom: getViewport().zoom });
+                    }}
                   >
                     {chunk.text}
                   </span>
